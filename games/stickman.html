@@ -152,7 +152,7 @@
     var LEN = { thigh: 23, shin: 23, upper: 17, fore: 17, torso: 30, head: 11 };
     var LEG = LEN.thigh + LEN.shin;
     var START_X = 160, START_Y = 620;
-    var SAVE_KEY = 'stickman_level', HP_KEY = 'stickman_hp';
+    var SAVE_KEY = 'stickman_level', HP_KEY = 'stickman_hp', GOLD_KEY = 'stickman_gold';
 
     /* ---------------- levels ----------------
        What each move reaches (edge to edge, same height):
@@ -257,7 +257,12 @@
         cols: [[0, 380, 620], [760, 140, 620], [1460, 120, 560], [1960, 240, 380],
                [2590, 34, 300], [2800, 160, 380], [3330, 140, 500], [3850, 500, 440]],
         spikes: [[777, 620], [2607, 300]],
-        slabs: [[2040, 80, 230]] }
+        slabs: [[2040, 80, 230]] },
+
+      /* level 15: a golden apple on a pedestal. +25 golden health on top of
+         your 100, and it heals everything you'd lost. */
+      { w: 2300, goal: [2160, 620], goldApple: [1500, 620],
+        cols: [[0, 640, 620], [820, 300, 560], [1300, 1000, 620]] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -313,6 +318,7 @@
       pedestal = L.pedestal ? { x: L.pedestal[0], y: L.pedestal[1] } : null;
       swordTaken = false;
       apple = L.apple ? { x: L.apple[0], y: L.apple[1], eaten: false } : null;
+      goldApple = L.goldApple ? { x: L.goldApple[0], y: L.goldApple[1], eaten: false } : null;
     }
 
     /* ---------------- helpers ---------------- */
@@ -716,9 +722,11 @@
     function respawn() {
       resetPlayer();
       /* dying puts your health back to what it was when the level began */
-      p.hp = levelHp;
+      p.hp = levelHp; p.gold = levelGold;
       hud.loseFrom = p.hp; hud.loseT = 0; hud.gainT = 0;
+      hud.frameExtra = p.gold ? GOLD_PX : 0; hud.breakT = 0; hud.shards = [];
       if (apple) apple.eaten = false;
+      if (goldApple) goldApple.eaten = false;
       resetEnemy();
       pieces = [];   // no body left behind
       cam.look = p.face * LOOK;
@@ -741,15 +749,21 @@
     function loadHp() {
       var v = NaN;
       try { v = parseInt(localStorage.getItem(HP_KEY), 10); } catch (e) {}
-      return isNaN(v) || v <= 0 ? MAX_HP : clamp(v, 1, MAX_HP);
+      return isNaN(v) || v <= 0 ? MAX_HP : clamp(v, 1, p.gold ? MAX_HP + GOLD_HP : MAX_HP);
+    }
+    function saveGold(g) {
+      try { localStorage.setItem(GOLD_KEY, g ? '1' : '0'); } catch (e) {}
+    }
+    function loadGold() {
+      try { return localStorage.getItem(GOLD_KEY) === '1'; } catch (e) { return false; }
     }
 
     function enterLevel(n) {
       buildLevel(n);
       saveLevel(n);
       /* health doesn't refill between levels */
-      levelHp = p.hp;
-      saveHp(levelHp);
+      levelHp = p.hp; levelGold = !!p.gold;
+      saveHp(levelHp); saveGold(levelGold);
       lines = []; ghosts = []; sparks = [];
       respawn();
       levelTag.textContent = 'Level ' + (n + 1) + ' / ' + LEVELS.length;
@@ -792,22 +806,46 @@
     var RED = '#ff3b3b';
     var enemies = [], keyItem = null, pedestal = null, swordTaken = false, booms = [];
     var apple = null, APPLE_HP = 30, levelHp = MAX_HP;
+    /* golden apple: 25 extra health past 100, shown as a gold extension of
+       the bar. Lose the gold and the metal frame grows back. */
+    var goldApple = null, GOLD_HP = 25, GOLD_PX = 60, levelGold = false;
+    function maxHp() { return MAX_HP + (p.gold ? GOLD_HP : 0); }
     /* health bar animation: loseFrom..hp is the white chunk you just lost
        (it goes 1s after the last hit), gainFrom..hp is a heal fading
        white -> green, flash is the red screen flash */
-    var hud = { loseFrom: MAX_HP, loseT: 0, gainFrom: 0, gainT: 0, flash: 0, stamFrom: 100, stamT: 0, tired: 0 };
+    var hud = { loseFrom: MAX_HP, loseT: 0, gainFrom: 0, gainT: 0, flash: 0, stamFrom: 100, stamT: 0, tired: 0,
+                frameExtra: 0, breakT: 0, shards: [] };
 
     function loseHp(n) {
       hud.loseFrom = Math.max(hud.loseFrom, p.hp);
       p.hp = Math.max(0, p.hp - n);
       hud.loseT = 1;                    /* every new hit restarts the second */
       hud.flash = 1;
+      if (p.gold && p.hp <= MAX_HP) p.gold = false;   /* gold's gone: metal grows back */
     }
 
     function gainHp(n) {
       hud.gainFrom = p.hp;
-      p.hp = Math.min(MAX_HP, p.hp + n);
+      p.hp = Math.min(maxHp(), p.hp + n);
       hud.gainT = 1;
+    }
+
+    /* the right end of the bar's metal frame snaps off in shards, then the
+       bar stretches out in gold */
+    function eatGoldApple() {
+      hud.gainFrom = p.hp;
+      p.gold = true;
+      p.hp = MAX_HP + GOLD_HP;
+      hud.gainT = 1;
+      hud.breakT = 0.35;
+      hud.shards = [];
+      var ex = HP_X + 12 + 240, ey = HP_Y;
+      for (var i = 0; i < 14; i++) {
+        hud.shards.push({ x: ex - Math.random() * 14, y: ey + Math.random() * 26 - 2,
+                          vx: 60 + Math.random() * 240, vy: -160 + Math.random() * 220,
+                          a: Math.random() * 6, va: (Math.random() - 0.5) * 20,
+                          r: 3 + Math.random() * 4, life: 0.8 + Math.random() * 0.4 });
+      }
     }
 
     /* His two attacks. wind = the visible wind-up you can react to,
@@ -1222,6 +1260,22 @@
       if (hud.flash > 0) hud.flash = Math.max(0, hud.flash - dt / 0.35);
       if (hud.gainT > 0) hud.gainT -= dt;
       if (hud.tired > 0) hud.tired = Math.max(0, hud.tired - dt / 0.6);
+      /* the frame: broken open, then stretching out (gold), or growing back */
+      if (hud.breakT > 0) hud.breakT -= dt;
+      else hud.frameExtra = approach(hud.frameExtra, p.gold ? GOLD_PX : 0, (p.gold ? 150 : 110) * dt);
+      for (i = hud.shards.length - 1; i >= 0; i--) {
+        var sh = hud.shards[i];
+        sh.life -= dt; sh.vy += 900 * dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.a += sh.va * dt;
+        if (sh.life <= 0) hud.shards.splice(i, 1);
+      }
+
+      /* the golden apple on its pedestal */
+      if (goldApple && !goldApple.eaten && !p.dead &&
+          boxesTouch(bodyBox(p.x, p.y), { x: goldApple.x - 30, y: goldApple.y - 130, w: 60, h: 130 })) {
+        goldApple.eaten = true;
+        eatGoldApple();
+        burst(goldApple.x, goldApple.y - 95, 24, ['#ffd23a', '#fff4b0', '#ffffff'], 380);
+      }
       /* endurance: same white chunk, but it only holds 0.3s and slides off fast */
       if (hud.stamT > 0) hud.stamT -= dt;
       else if (hud.stamFrom > p.stam) hud.stamFrom = Math.max(p.stam, hud.stamFrom - Math.max(80, (hud.stamFrom - p.stam) * 8) * dt);
@@ -1667,25 +1721,54 @@
         ctx.fillStyle = vg;
         ctx.fillRect(0, 0, vw2, vh2);
       }
-      if (state !== 'menu') { drawHpBar(34, 14, p.hp); drawStamBar(36, 48, p.stam); }
+      if (state !== 'menu') { drawHpBar(HP_X, HP_Y, p.hp); drawStamBar(36, 48, p.stam); }
     }
 
     function drawApple() {
-      if (!apple || apple.eaten) return;
-      /* big, glossy, floating well off the ground with a soft glow */
-      var bob = Math.sin(T * 2.2), x = apple.x, y = apple.y - 62 + bob * 6, i;
+      if (apple && !apple.eaten) drawAppleAt(apple.x, apple.y, 62, false);
+      if (goldApple) {
+        /* the pedestal, with a golden beam while the apple's on it */
+        var px = goldApple.x, py = goldApple.y;
+        ctx.save();
+        ctx.shadowColor = '#4e7fff'; ctx.shadowBlur = 8;
+        ctx.fillStyle = '#121a3a'; ctx.strokeStyle = '#4e7fff'; ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(px - 30, py); ctx.lineTo(px - 20, py - 40);
+        ctx.lineTo(px + 20, py - 40); ctx.lineTo(px + 30, py);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+        if (!goldApple.eaten) {
+          var g2 = 0.5 + 0.5 * Math.sin(T * 2.5);
+          ctx.save();
+          ctx.fillStyle = 'rgba(255,214,80,' + (0.08 + 0.07 * g2) + ')';
+          ctx.beginPath();
+          ctx.moveTo(px - 26, py - 40); ctx.lineTo(px - 10, py - 220);
+          ctx.lineTo(px + 10, py - 220); ctx.lineTo(px + 26, py - 40);
+          ctx.closePath(); ctx.fill();
+          ctx.restore();
+          drawAppleAt(px, py - 40, 55, true);
+        }
+      }
+    }
+
+    /* big, glossy, floating apple; gold = the golden one */
+    function drawAppleAt(ax, groundY, lift, gold) {
+      var bob = Math.sin(T * 2.2), x = ax, y = groundY - lift + bob * 6, i;
+      var apple = { x: ax, y: groundY };
       ctx.save();
       /* shadow on the ground, smaller when it floats higher */
       ctx.fillStyle = 'rgba(0,0,0,' + (0.28 - bob * 0.06) + ')';
       ctx.beginPath(); ctx.ellipse(x, apple.y - 2, 15 + bob * 2, 4, 0, 0, Math.PI * 2); ctx.fill();
       /* halo */
       var halo = ctx.createRadialGradient(x, y, 8, x, y, 52);
-      halo.addColorStop(0, 'rgba(255,90,80,0.35)'); halo.addColorStop(1, 'rgba(255,90,80,0)');
+      var hc = gold ? '255,210,70' : '255,90,80';
+      halo.addColorStop(0, 'rgba(' + hc + ',' + (gold ? 0.5 : 0.35) + ')'); halo.addColorStop(1, 'rgba(' + hc + ',0)');
       ctx.fillStyle = halo;
       ctx.beginPath(); ctx.arc(x, y, 52, 0, Math.PI * 2); ctx.fill();
       /* body: two lobes, lit from the top-left */
       var body = ctx.createRadialGradient(x - 8, y - 8, 3, x, y, 26);
-      body.addColorStop(0, '#ff8a7a'); body.addColorStop(0.45, '#f02a24'); body.addColorStop(1, '#8e0d10');
+      if (gold) { body.addColorStop(0, '#fff6c2'); body.addColorStop(0.45, '#ffc21f'); body.addColorStop(1, '#9a6200'); }
+      else { body.addColorStop(0, '#ff8a7a'); body.addColorStop(0.45, '#f02a24'); body.addColorStop(1, '#8e0d10'); }
       ctx.fillStyle = body;
       ctx.beginPath(); ctx.arc(x - 8, y + 1, 18, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(x + 8, y + 1, 18, 0, Math.PI * 2); ctx.fill();
@@ -1754,8 +1837,12 @@
     }
 
     /* slanted (parallelogram) health bar in a curled metal frame */
+    var HP_X = 34, HP_Y = 14;
     function drawHpBar(x, y, hp) {
-      var w = 240, h = 22, s = 12, f = clamp(hp / MAX_HP, 0, 1);
+      var base = 240, h = 22, s = 12, ext = hud.frameExtra, w = base + ext;
+      var broken = p.gold && (hud.breakT > 0 || ext < GOLD_PX - 0.5);
+      /* where health value v ends along the bar (100 = the normal right end) */
+      function X(v) { return x + (base + s) * v / MAX_HP; }
       function shape(x0, y0, ww, hh, sk) {
         ctx.beginPath();
         ctx.moveTo(x0 + sk, y0); ctx.lineTo(x0 + sk + ww, y0);
@@ -1773,31 +1860,60 @@
       g.addColorStop(0, '#b8ffd6'); g.addColorStop(0.5, '#4fe08f'); g.addColorStop(1, '#2a9e5e');
       var W = w + s;
       ctx.fillStyle = g;
-      ctx.fillRect(x, y, W * f, h);
+      ctx.fillRect(x, y, X(Math.min(hp, MAX_HP)) - x, h);
+      /* the golden extra past 100 */
+      if (hp > MAX_HP) {
+        var gg = ctx.createLinearGradient(0, y, 0, y + h);
+        gg.addColorStop(0, '#fff4b0'); gg.addColorStop(0.5, '#ffc93a'); gg.addColorStop(1, '#c98a00');
+        ctx.fillStyle = gg;
+        ctx.fillRect(X(MAX_HP), y, X(hp) - X(MAX_HP), h);
+      }
       /* just healed: the new part starts white and turns green */
       if (hud.gainT > 0 && hud.gainFrom < hp) {
-        var g0 = clamp(hud.gainFrom / MAX_HP, 0, 1);
         ctx.fillStyle = 'rgba(255,255,255,' + clamp(hud.gainT / 0.65, 0, 1) + ')';
-        ctx.fillRect(x + W * g0, y, W * (f - g0), h);
+        ctx.fillRect(X(hud.gainFrom), y, X(hp) - X(hud.gainFrom), h);
       }
       /* just lost: that chunk sits white for a second, then goes */
       if (hud.loseFrom > hp) {
-        var l1 = clamp(hud.loseFrom / MAX_HP, 0, 1);
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(x + W * f, y, W * (l1 - f), h);
+        ctx.fillRect(X(hp), y, X(hud.loseFrom) - X(hp), h);
       }
       ctx.restore();
       /* metal frame + curls */
       ctx.strokeStyle = metalGrad(y - 14, y + h + 14);
       ctx.lineWidth = 4;
-      shape(x - 2, y - 2, w + 4, h + 4, s);
-      ctx.stroke();
+      if (broken) {
+        /* snapped open at the right: top and bottom rails end in jagged stubs */
+        var tx0 = x - 2 + s, bx0 = x - 2, tr = x + s + w + 2, br = x + w + 2;
+        ctx.beginPath();
+        ctx.moveTo(tr, y - 2); ctx.lineTo(tx0, y - 2); ctx.lineTo(bx0, y + h + 2); ctx.lineTo(br, y + h + 2);
+        ctx.stroke();
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(tr, y - 2); ctx.lineTo(tr + 4, y + 2); ctx.lineTo(tr + 1, y + 4);
+        ctx.moveTo(br, y + h + 2); ctx.lineTo(br + 5, y + h - 2); ctx.lineTo(br + 2, y + h - 4);
+        ctx.stroke();
+      } else {
+        shape(x - 2, y - 2, w + 4, h + 4, s);
+        ctx.stroke();
+      }
       ctx.lineWidth = 3;
       metalCurl(x - 2, y + h + 2, 11, 0, -1);          /* bottom-left, curls up and back */
-      metalCurl(x + s + w + 2, y - 2, 11, Math.PI, -1); /* top-right, curls down and out */
+      if (!broken) metalCurl(x + s + w + 2, y - 2, 11, Math.PI, -1); /* top-right, curls down and out */
       ctx.lineWidth = 2.5;
       metalCurl(x + s + 18, y - 2, 6, Math.PI / 2, 1);  /* little top flourish */
-      metalCurl(x + w - 22, y + h + 2, 6, -Math.PI / 2, 1);
+      metalCurl(x + base - 22, y + h + 2, 6, -Math.PI / 2, 1);
+      /* flying shards of the broken frame */
+      for (var si = 0; si < hud.shards.length; si++) {
+        var sh = hud.shards[si];
+        ctx.save();
+        ctx.globalAlpha = clamp(sh.life / 0.4, 0, 1);
+        ctx.translate(sh.x, sh.y); ctx.rotate(sh.a);
+        ctx.fillStyle = metalGrad(-sh.r, sh.r);
+        ctx.beginPath(); ctx.moveTo(-sh.r, -sh.r * 0.4); ctx.lineTo(sh.r, -sh.r * 0.7); ctx.lineTo(sh.r * 0.3, sh.r * 0.8);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
       /* number: narrow, slanted, blue fire with a flickering glow */
       var tx = x + W / 2, ty = y + h / 2 + 1, txt = String(Math.ceil(hp));
       ctx.font = 'italic 900 19px Impact, "Arial Narrow", "Haettenschweiler", sans-serif';
@@ -1946,6 +2062,7 @@
       winBox.classList.remove('show');
       levelTag.classList.add('show');
       keys = {};
+      p.gold = fromLevel === 0 ? false : loadGold();
       p.hp = fromLevel === 0 ? MAX_HP : loadHp();
       enterLevel(fromLevel);
       if (fromLevel === 0) { hint.innerHTML = HINT_HTML; hint.classList.add('show'); hintT = 8; }
