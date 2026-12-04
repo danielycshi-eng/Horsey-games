@@ -769,7 +769,7 @@
     /* health bar animation: loseFrom..hp is the white chunk you just lost
        (it goes 1s after the last hit), gainFrom..hp is a heal fading
        white -> green, flash is the red screen flash */
-    var hud = { loseFrom: MAX_HP, loseT: 0, gainFrom: 0, gainT: 0, flash: 0, stamFrom: 100, stamT: 0 };
+    var hud = { loseFrom: MAX_HP, loseT: 0, gainFrom: 0, gainT: 0, flash: 0, stamFrom: 100, stamT: 0, tired: 0 };
 
     function loseHp(n) {
       hud.loseFrom = Math.max(hud.loseFrom, p.hp);
@@ -1017,6 +1017,7 @@
       /* health bar animation */
       if (hud.flash > 0) hud.flash = Math.max(0, hud.flash - dt / 0.35);
       if (hud.gainT > 0) hud.gainT -= dt;
+      if (hud.tired > 0) hud.tired = Math.max(0, hud.tired - dt / 0.6);
       /* endurance: same white chunk, but it only holds 0.3s and slides off fast */
       if (hud.stamT > 0) hud.stamT -= dt;
       else if (hud.stamFrom > p.stam) hud.stamFrom = Math.max(p.stam, hud.stamFrom - Math.max(80, (hud.stamFrom - p.stam) * 8) * dt);
@@ -1170,7 +1171,10 @@
       }
 
       if (p.stam < MAX_STAM) p.stam = Math.min(MAX_STAM, p.stam + STAM_REGEN * dt);
-      /* no dash unless you can afford it */
+      /* no dash unless you can afford it: trying anyway tints the screen edges yellow */
+      if (p.dashBuf > 0 && p.cool <= 0 && p.canDash && p.stam < DASH_COST) {
+        hud.tired = 1; p.dashBuf = 0;
+      }
       if (p.dashBuf > 0 && p.cool <= 0 && p.canDash && p.stam >= DASH_COST) {
         hud.stamFrom = Math.max(hud.stamFrom, p.stam); hud.stamT = 0.3;
         p.stam -= DASH_COST;
@@ -1441,6 +1445,14 @@
       if (hud.flash > 0) {
         ctx.fillStyle = 'rgba(255,30,30,' + (0.32 * hud.flash) + ')';
         ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+      }
+      if (hud.tired > 0) {
+        var vw2 = canvas.width / dpr, vh2 = canvas.height / dpr;
+        var vg = ctx.createRadialGradient(vw2 / 2, vh2 / 2, Math.min(vw2, vh2) * 0.35, vw2 / 2, vh2 / 2, Math.max(vw2, vh2) * 0.72);
+        vg.addColorStop(0, 'rgba(255,210,58,0)');
+        vg.addColorStop(1, 'rgba(255,210,58,' + (0.3 * hud.tired) + ')');
+        ctx.fillStyle = vg;
+        ctx.fillRect(0, 0, vw2, vh2);
       }
       if (state !== 'menu') { drawHpBar(34, 14, p.hp); drawStamBar(36, 48, p.stam); }
     }
