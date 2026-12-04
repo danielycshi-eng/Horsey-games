@@ -235,7 +235,14 @@
                [2250, 300, 500], [3120, 140, 500], [3438, 34, 420], [3650, 140, 460],
                [4360, 440, 460]],
         spikes: [[3455, 420]],
-        slabs: [[2350, 120, 350]] }
+        slabs: [[2350, 120, 350]] },
+
+      /* level 12: three red stickmen, one on each tower. They jump between
+         towers, hop over you, and come in from behind to help each other.
+         The door opens once all three are down. */
+      { w: 2700, goal: [2560, 620], needs: 'clear',
+        crew: [[980, 470], [1490, 380], [1980, 470]],
+        cols: [[0, 2700, 620], [900, 160, 470], [1400, 180, 380], [1900, 160, 470]] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -754,6 +761,10 @@
       var need = LEVELS[level].needs;
       if (need === 'sword') return p.hasSword;
       if (need === 'key') return !!p.hasKey;
+      if (need === 'clear') {
+        for (var i = 0; i < enemies.length; i++) if (!enemies[i].dead) return false;
+        return true;
+      }
       return true;
     }
 
@@ -764,7 +775,7 @@
     /* ================= sword & the red stickman ================= */
     var MAX_HP = 100, SWING_T = 0.32, SWING_CD = 0.3, SWORD_LEN = 44, SWORD_DMG = 10;
     var RED = '#ff3b3b';
-    var enemy = null, keyItem = null, pedestal = null, swordTaken = false, booms = [];
+    var enemies = [], keyItem = null, pedestal = null, swordTaken = false, booms = [];
     var apple = null, APPLE_HP = 30, levelHp = MAX_HP;
     /* health bar animation: loseFrom..hp is the white chunk you just lost
        (it goes 1s after the last hit), gainFrom..hp is a heal fading
@@ -812,21 +823,33 @@
     }
     function bodyBox(x, y) { return { x: x - PW / 2, y: y - PH, w: PW, h: PH }; }
 
-    function resetEnemy() {
-      var L = LEVELS[level];
-      keyItem = null; p.hasKey = false; booms = [];
-      if (!L.enemy) { enemy = null; return; }
-      /* the platform he stands on is his: he never walks or gets knocked off it */
-      var home = { x0: 0, x1: WORLD_W };
-      for (var i = 0; i < L.cols.length; i++) {
-        var c = L.cols[i];
-        if (L.enemy[0] >= c[0] && L.enemy[0] <= c[0] + c[1] && c[2] === L.enemy[1]) home = { x0: c[0], x1: c[0] + c[1] };
+    function makeEnemy(x, y, free, hasKey) {
+      /* level 7/8 guards own the platform they stand on and never leave it.
+         Free fighters (the tower level) can go anywhere and jump. */
+      var home = { x0: 0, x1: WORLD_W }, L = LEVELS[level];
+      if (!free) {
+        for (var i = 0; i < L.cols.length; i++) {
+          var c = L.cols[i];
+          if (x >= c[0] && x <= c[0] + c[1] && c[2] === y) home = { x0: c[0], x1: c[0] + c[1] };
+        }
       }
-      enemy = { x: L.enemy[0], y: L.enemy[1], vx: 0, vy: 0, onGround: true, home: home, sx: L.enemy[0],
+      var e = { x: x, y: y, vx: 0, vy: 0, onGround: true, home: home, sx: x, sy: y,
                 face: -1, faceDraw: -1, plant: 1, phase: 0, pose: null, J: null,
                 hp: MAX_HP, act: 'idle', actT: 0, cool: 1.0, stun: 0, hitDone: false,
-                high: false, dead: false, flash: 0, backT: 0, readSwing: false, readDash: false };
-      animateEnemy(0);
+                high: false, dead: false, flash: 0, backT: 0, readSwing: false, readDash: false,
+                free: !!free, key: !!hasKey, mode: free ? 'post' : 'fight', flank: 0,
+                jumpVx: 0, jumpCool: 0, airT: 0, recent: 0, recentT: 0, struggleT: 0,
+                blockT: 0, lastSwing: -1 };
+      return e;
+    }
+
+    function resetEnemy() {
+      var L = LEVELS[level], i;
+      keyItem = null; p.hasKey = false; booms = [];
+      enemies = [];
+      if (L.enemy) enemies.push(makeEnemy(L.enemy[0], L.enemy[1], false, true));
+      if (L.crew) for (i = 0; i < L.crew.length; i++) enemies.push(makeEnemy(L.crew[i][0], L.crew[i][1], true, false));
+      for (i = 0; i < enemies.length; i++) animateEnemy(enemies[i], 0);
     }
 
     /* the same box-vs-walls movement the player uses */
@@ -864,24 +887,100 @@
       e.act = kind; e.actT = 0; e.hitDone = false; e.high = !!high;
     }
 
+    /* the floor you'd land on at x, from height y down */
+    function surfaceY(x, y) {
+      var best = PIT;
+      for (var i = 0; i < solids.length; i++) {
+        var s = solids[i];
+        if (x > s.x && x < s.x + s.w && s.y >= y - 2 && s.y < best) best = s.y;
+      }
+      return best;
+    }
+
+    /* a real arc: picks the launch speed that lands him on (tx, ty),
+       going high enough to clear any tower in between */
+    function jumpTo(e, tx, ty, clearance) {
+      tx = clamp(tx, 30, WORLD_W - 30);
+      var top = Math.min(e.y, ty), x0 = Math.min(e.x, tx) - 16, x1 = Math.max(e.x, tx) + 16;
+      for (var i = 0; i < solids.length; i++) {
+        var s = solids[i];
+        if (s.col && s.x < x1 && s.x + s.w > x0 && s.y < top) top = s.y;
+      }
+      var apex = Math.min(top - 50, e.y - (clearance || 0));
+      var vy0 = -Math.sqrt(2 * G * (e.y - apex));
+      var t = -vy0 / G + Math.sqrt(2 * Math.max(0, ty - apex) / G);
+      e.jumpVx = clamp((tx - e.x) / t, -720, 720);
+      e.vx = e.jumpVx; e.vy = vy0; e.onGround = false;
+      e.act = 'jump'; e.airT = 0; e.jumpCool = 0.55;
+    }
+
+    function wallAhead(e, dir) {
+      for (var i = 0; i < solids.length; i++)
+        if (overlaps(e.x + dir * 18, e.y - 4, solids[i])) return true;
+      return false;
+    }
+
+    /* the tower crew: one comes for you; the others watch from their
+       towers. When the fighter is struggling (just got hit, or low), the
+       nearest watcher leaps in and lands BEHIND you. */
+    function crewThink() {
+      var i, e, fighting = 0, struggling = null;
+      for (i = 0; i < enemies.length; i++) {
+        e = enemies[i];
+        if (e.dead || !e.free) continue;
+        if (e.mode === 'fight') {
+          fighting++;
+          if (e.struggleT > 0 || e.hp <= 50) struggling = e;
+        }
+      }
+      if (p.dead) return;
+      var best = null, bd = 1e9;
+      for (i = 0; i < enemies.length; i++) {
+        e = enemies[i];
+        if (e.dead || !e.free || e.mode !== 'post') continue;
+        var d = Math.abs(p.x - e.x) + Math.abs(p.y - e.y) * 0.5;
+        /* you walked right up to him */
+        if (Math.abs(p.x - e.x) < 260 && Math.abs(p.y - e.y) < 130) { e.mode = 'fight'; continue; }
+        if (d < bd) { bd = d; best = e; }
+      }
+      if (!best) return;
+      if (fighting === 0 && bd < 750) best.mode = 'fight';
+      else if (struggling && bd < 1800) {
+        best.mode = 'fight';
+        /* come from the other side of you than his friend is on */
+        best.flank = p.x >= struggling.x ? 1 : -1;
+        struggling.struggleT = 0;
+      }
+    }
+
     /* Reads you every frame: how far away you are, how high, whether
        you're winding up a swing, dashing in, or stuck in a swing's
        follow-through. Punches when you're close or jumping over him,
        kicks when you hover just outside punch range, backs off from
        swings and dashes some of the time, and rushes in to punish a
        missed swing. */
-    function updateEnemy(dt) {
-      var e = enemy;
+    function updateEnemy(e, dt) {
       if (!e || e.dead) return;
       var dx = p.x - e.x, dist = Math.abs(dx), above = e.y - p.y;
       var alive = !p.dead;
       var sw = p.swingT > 0 ? 1 - p.swingT / SWING_T : -1;
       e.flash = Math.max(0, e.flash - dt);
+      if (e.jumpCool > 0) e.jumpCool -= dt;
+      if (e.struggleT > 0) e.struggleT -= dt;
+      if (e.recentT > 0) { e.recentT -= dt; if (e.recentT <= 0) e.recent = 0; }
 
       if (e.stun > 0) {
         e.stun -= dt;
         e.vx = approach(e.vx, 0, 1300 * dt);
-        if (e.stun <= 0) { e.act = 'idle'; e.cool = Math.max(e.cool, 0.25); }
+        if (e.stun <= 0) {
+          e.act = 'idle'; e.cool = Math.max(e.cool, 0.25);
+          /* getting pushed around: hop over you to the other side */
+          if (e.free && e.recent >= 2 && alive && e.onGround && Math.random() < 0.7) jumpOver(e);
+        }
+      } else if (e.act === 'jump') {
+        e.airT += dt;
+        e.vx = e.jumpVx;
+        if (e.onGround && e.airT > 0.05) { e.act = 'idle'; e.cool = Math.min(e.cool, 0.2); e.vx *= 0.3; }
       } else if (e.act === 'punch' || e.act === 'kick') {
         var A = ATTACKS[e.act];
         e.actT += dt;
@@ -892,16 +991,23 @@
           if (boxesTouch(hb, bodyBox(p.x, p.y))) { e.hitDone = true; hurtPlayer(A.dmg, e.face); }
         }
         if (e.actT >= A.wind + A.active + A.rec) { e.act = 'idle'; e.cool = 0.35 + Math.random() * 0.35; }
+      } else if (e.free && e.mode === 'post') {
+        /* on his tower, watching you */
+        if (alive) e.face = dx >= 0 ? 1 : -1;
+        var toPost = e.sx - e.x;
+        e.vx = approach(e.vx, Math.abs(toPost) > 8 ? (toPost > 0 ? 160 : -160) : 0, 1800 * dt);
       } else {
         if (alive) e.face = dx >= 0 ? 1 : -1;
         e.cool -= dt;
         var windingUp = sw >= 0 && sw < 0.35;
         var recovering = sw >= 0.6;
         var dashingAtHim = p.dashT > 0 && p.face === (dx < 0 ? 1 : -1);
+        var sameFloor = Math.abs(p.y - e.y) < 24;
 
         if (windingUp && dist < 100 && !e.readSwing) {
           e.readSwing = true;
-          if (Math.random() < 0.45) e.backT = 0.2;
+          if (e.free && sameFloor && e.onGround && e.jumpCool <= 0 && Math.random() < 0.3) jumpOver(e);
+          else if (Math.random() < 0.45) e.backT = 0.2;
         }
         if (!windingUp) e.readSwing = false;
         if (dashingAtHim && dist < 280 && !e.readDash) {
@@ -910,28 +1016,58 @@
         }
         if (p.dashT <= 0) e.readDash = false;
 
-        if (e.backT > 0) {
+        if (e.act === 'jump') {
+          /* just jumped over you */
+        } else if (e.backT > 0) {
           e.backT -= dt;
           e.vx = approach(e.vx, -e.face * 330, 2600 * dt);
+          /* backed into a wall: go over you instead */
+          if (e.free && wallAhead(e, -e.face) && e.onGround && e.jumpCool <= 0 && alive && dist < 120) { e.backT = 0; jumpOver(e); }
         } else {
           var choice = null, high = false;
-          if (alive && e.cool <= 0 && e.onGround) {
+          if (alive && e.cool <= 0 && e.onGround && e.flank === 0) {
             if (above > 45 && above < 160 && dist < 62) { choice = 'punch'; high = true; }
             else if (above <= 45 && dist < 50) choice = 'punch';
             else if (above <= 30 && dist >= 50 && dist < 82) choice = 'kick';
           }
           if (choice) startAttack(e, choice, high);
           else if (!alive) e.vx = approach(e.vx, 0, 1500 * dt);
-          else if (p.x < e.home.x0 || p.x > e.home.x1) {
+          else if (!e.free && (p.x < e.home.x0 || p.x > e.home.x1)) {
             /* you're not on his platform yet: he waits at his post */
-            var toPost = e.sx - e.x;
-            e.vx = approach(e.vx, Math.abs(toPost) > 8 ? (toPost > 0 ? 160 : -160) : 0, 1800 * dt);
+            var toPost2 = e.sx - e.x;
+            e.vx = approach(e.vx, Math.abs(toPost2) > 8 ? (toPost2 > 0 ? 160 : -160) : 0, 1800 * dt);
+          }
+          else if (e.free && e.flank !== 0) {
+            /* rushing in to help: land on the opposite side of you from
+               whichever friend is fighting you right now */
+            var ally = null, ad = 1e9;
+            for (var ai = 0; ai < enemies.length; ai++) {
+              var o = enemies[ai];
+              if (o === e || o.dead || o.mode !== 'fight' || o.flank !== 0) continue;
+              if (Math.abs(o.x - p.x) < ad) { ad = Math.abs(o.x - p.x); ally = o; }
+            }
+            if (ally) e.flank = ally.x > p.x ? -1 : 1;
+            var bx = p.x + e.flank * 60, by = surfaceY(bx, p.y - 6);
+            if (Math.abs(bx - e.x) < 40 && Math.abs(by - e.y) < 24) e.flank = 0;
+            else if (e.onGround && e.jumpCool <= 0 && Math.abs(bx - e.x) < 620) jumpTo(e, bx, by, 60);
+            else if (e.onGround && e.jumpCool <= 0 && wallAhead(e, bx > e.x ? 1 : -1)) {
+              /* a tower in the way: leap over it toward you */
+              var hx = e.x + (bx > e.x ? 1 : -1) * 420;
+              jumpTo(e, hx, surfaceY(hx, -1e4), 0);
+            }
+            else e.vx = approach(e.vx, (bx > e.x ? 1 : -1) * 330, 2200 * dt);
           }
           else {
             var spd = recovering ? 320 : 220;
-            if (dist > 74) e.vx = approach(e.vx, e.face * spd, 1800 * dt);
-            else if (dist < 38) e.vx = approach(e.vx, -e.face * 170, 1800 * dt);
-            else e.vx = approach(e.vx, 0, 1800 * dt);
+            var wantX = dist > 74 ? e.face * spd : dist < 38 ? -e.face * 170 : 0;
+            var py2 = p.onGround ? p.y : surfaceY(p.x, p.y - 6);
+            /* you're up on a tower (or behind one): jump to you */
+            if (e.free && e.onGround && e.jumpCool <= 0 && dist < 480 &&
+                (py2 < e.y - 30 || (wantX !== 0 && wallAhead(e, e.face)))) {
+              jumpTo(e, p.x - e.face * 52, py2, 0);
+            } else {
+              e.vx = approach(e.vx, wantX, 1800 * dt);
+            }
           }
         }
       }
@@ -946,7 +1082,16 @@
           p.y > e.y - PH + 10 && p.y - PH < e.y - 10) {
         p.x = e.x + (p.x >= e.x ? PW : -PW);
       }
-      animateEnemy(dt);
+      animateEnemy(e, dt);
+    }
+
+    /* leap over your head and land on your other side */
+    function jumpOver(e) {
+      var side = p.x >= e.x ? 1 : -1, lx = clamp(p.x + side * 85, 40, WORLD_W - 40);
+      var ly = surfaceY(lx, e.y - 6);
+      if (Math.abs(ly - e.y) > 60) return;   /* nowhere safe to land */
+      e.backT = 0; e.flank = 0;
+      jumpTo(e, lx, ly, PH + 80);
     }
 
     function enemyTarget(e) {
@@ -959,7 +1104,7 @@
         if (e.actT < A.wind + A.active + A.rec * 0.45) return H;
         return STANCE;
       }
-      if (!e.onGround) return FALL;
+      if (!e.onGround) return e.vy < -150 ? RISE : FALL;
       var k = clamp(Math.abs(e.vx) / 300, 0, 1);
       var st = copyPose(STANCE), b = Math.sin(T * 5);
       st.lt += 0.04 * b; st.ls -= 0.04 * b; st.rt += 0.04 * b; st.rs -= 0.04 * b;
@@ -969,8 +1114,8 @@
       return mixPose(st, walk, smooth(clamp(k * 2, 0, 1)));
     }
 
-    function animateEnemy(dt) {
-      var e = enemy, tgt = enemyTarget(e), k;
+    function animateEnemy(e, dt) {
+      var tgt = enemyTarget(e), k;
       if (!e.pose) e.pose = copyPose(tgt);
       var striking = (e.act === 'punch' || e.act === 'kick') && e.actT >= ATTACKS[e.act].wind;
       var a = 1 - Math.exp(-(striking ? 40 : e.stun > 0 ? 25 : 16) * dt);
@@ -984,7 +1129,7 @@
     function killEnemy(e) {
       e.dead = true;
       breakApart(e.J, e.vx, e.vy, RED);
-      keyItem = { x: clamp(e.J.hip.x, e.home.x0 + 14, e.home.x1 - 14), y: e.J.hip.y, vx: -e.face * 80, vy: -420, home: e.home };
+      if (e.key) keyItem = { x: clamp(e.J.hip.x, e.home.x0 + 14, e.home.x1 - 14), y: e.J.hip.y, vx: -e.face * 80, vy: -420, home: e.home };
       cam.shake = 10;
     }
 
@@ -1055,10 +1200,14 @@
           p.trail.push(swordTip(joints));
           if (p.trail.length > 7) p.trail.shift();
         } else p.trail = [];
-        if (enemy && !enemy.dead && !p.swingHit && s >= 0.3 && s <= 0.6) {
+        for (var ei = 0; ei < enemies.length; ei++) {
+        var enemy = enemies[ei];
+        if (!enemy.dead && enemy.lastSwing !== p.swingId && s >= 0.3 && s <= 0.6) {
           var hb = { x: p.face > 0 ? p.x - 10 : p.x - 72, y: p.y - 140, w: 82, h: 155 };
           if (boxesTouch(hb, bodyBox(enemy.x, enemy.y))) {
-            p.swingHit = true;
+            p.swingHit = true; enemy.lastSwing = p.swingId;
+            enemy.recent++; enemy.recentT = 1.5; enemy.struggleT = 2.5;
+            if (enemy.free) { enemy.mode = 'fight'; enemy.flank = 0; }
             /* hitting him while you're in the air coming down = critical hit */
             var crit = !p.onGround && p.vy > 0;
             var dmg = crit ? SWORD_DMG * 2 : SWORD_DMG;
@@ -1066,7 +1215,7 @@
             enemy.hp = Math.max(0, enemy.hp - dmg);
             enemy.flash = 0.12;
             enemy.stun = crit ? 0.45 : 0.28;
-            enemy.act = 'hurt';
+            enemy.act = 'hurt'; enemy.backT = 0;
             enemy.vx = p.face * (crit ? 430 : 240);
             enemy.vy = crit ? -260 : -110;
             if (crit) {
@@ -1080,6 +1229,7 @@
             if (enemy.hp <= 0) killEnemy(enemy);
           }
         }
+        }
       } else p.trail = [];
 
       for (i = booms.length - 1; i >= 0; i--) {
@@ -1087,7 +1237,8 @@
         if (booms[i].t > 0.35) booms.splice(i, 1);
       }
 
-      updateEnemy(dt);
+      crewThink();
+      for (i = 0; i < enemies.length; i++) updateEnemy(enemies[i], dt);
 
       /* the key he dropped */
       if (keyItem && !p.hasKey) {
@@ -1157,7 +1308,7 @@
       if (p.stun > 0) { p.stun -= dt; dir = 0; p.jumpBuf = 0; p.dashBuf = 0; }
 
       if (p.swingBuf > 0 && p.hasSword && p.swingT <= 0 && p.swingCool <= 0 && p.stun <= 0) {
-        p.swingT = SWING_T; p.swingHit = false; p.swingBuf = 0;
+        p.swingT = SWING_T; p.swingHit = false; p.swingId = (p.swingId || 0) + 1; p.swingBuf = 0;
         p.swingFrom = [pose.ru, pose.rf]; p.trail = [];
       }
       p.coyote = p.onGround ? 0.1 : p.coyote - dt;
@@ -1439,7 +1590,10 @@
         if (p.hasSword) drawHeldSword();
       }
       drawBooms();
-      if (enemy && !enemy.dead && enemy.J) drawEnemyBar(enemy.J.head.x, enemy.J.head.y - 24, enemy.hp);
+      for (var en = 0; en < enemies.length; en++) {
+        var eb = enemies[en];
+        if (!eb.dead && eb.J) drawEnemyBar(eb.J.head.x, eb.J.head.y - 24, eb.hp);
+      }
       /* your health sits in the top-left corner, in screen pixels, above the back link */
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (hud.flash > 0) {
@@ -1692,11 +1846,13 @@
     }
 
     function drawEnemy() {
-      var e = enemy;
-      if (!e || e.dead || !e.J) return;
+      for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (e.dead || !e.J) continue;
       drawFigure(e.J, 1, e.flash > 0 ? '#ffffff' : RED);
       /* the key hangs off his belt, swinging as he moves */
-      drawKeyShape(e.J.hip.x - e.faceDraw * 5, e.J.hip.y + 6, Math.sin(T * 7 + e.x * 0.05) * 0.35);
+      if (e.key) drawKeyShape(e.J.hip.x - e.faceDraw * 5, e.J.hip.y + 6, Math.sin(T * 7 + e.x * 0.05) * 0.35);
+      }
     }
 
     function drawBooms() {
