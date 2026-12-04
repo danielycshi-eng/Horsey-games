@@ -466,7 +466,7 @@
       p.jumping = false; p.cut = false;
       p.airJumps = 1; p.flip = 0;
       p.dead = false; p.deadT = 0;
-      p.dashT = 0; p.cool = 0; p.canDash = true; p.stam = MAX_STAM;
+      p.dashT = 0; p.cool = 0; p.canDash = true; p.stam = MAX_STAM; hud.stamFrom = MAX_STAM; hud.stamT = 0;
       p.landT = 0; p.landAmt = 0; p.phase = 0; p.plant = 1;
       p.inv = 0; p.stun = 0;   /* health carries over; respawn() handles it */
       p.swingT = 0; p.swingCool = 0; p.swingBuf = 0; p.swingHit = false; p.trail = [];
@@ -769,13 +769,13 @@
     /* health bar animation: loseFrom..hp is the white chunk you just lost
        (it goes 1s after the last hit), gainFrom..hp is a heal fading
        white -> green, flash is the red screen flash */
-    var hud = { loseFrom: MAX_HP, loseT: 0, gainFrom: 0, gainT: 0, flash: 0 };
+    var hud = { loseFrom: MAX_HP, loseT: 0, gainFrom: 0, gainT: 0, flash: 0, stamFrom: 100, stamT: 0 };
 
     function loseHp(n) {
       hud.loseFrom = Math.max(hud.loseFrom, p.hp);
       p.hp = Math.max(0, p.hp - n);
       hud.loseT = 1;                    /* every new hit restarts the second */
-      if (p.hasSword) hud.flash = 1;
+      hud.flash = 1;
     }
 
     function gainHp(n) {
@@ -1017,6 +1017,10 @@
       /* health bar animation */
       if (hud.flash > 0) hud.flash = Math.max(0, hud.flash - dt / 0.35);
       if (hud.gainT > 0) hud.gainT -= dt;
+      /* endurance: same white chunk, but it only holds 0.3s and slides off fast */
+      if (hud.stamT > 0) hud.stamT -= dt;
+      else if (hud.stamFrom > p.stam) hud.stamFrom = Math.max(p.stam, hud.stamFrom - Math.max(80, (hud.stamFrom - p.stam) * 8) * dt);
+      else hud.stamFrom = p.stam;
       if (hud.loseT > 0) hud.loseT -= dt;
       else if (hud.loseFrom > p.hp) {
         /* after the second, the white slides away to the left */
@@ -1168,6 +1172,7 @@
       if (p.stam < MAX_STAM) p.stam = Math.min(MAX_STAM, p.stam + STAM_REGEN * dt);
       /* no dash unless you can afford it */
       if (p.dashBuf > 0 && p.cool <= 0 && p.canDash && p.stam >= DASH_COST) {
+        hud.stamFrom = Math.max(hud.stamFrom, p.stam); hud.stamT = 0.3;
         p.stam -= DASH_COST;
         p.dashT = DASH_T; p.cool = DASH_CD; p.canDash = false;
         p.dashBuf = 0; p.squat = 0; p.jumping = false; p.flip = 0;
@@ -1437,8 +1442,7 @@
         ctx.fillStyle = 'rgba(255,30,30,' + (0.32 * hud.flash) + ')';
         ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
       }
-      if (p.hasSword) drawHpBar(34, 14, p.hp);
-      if (state !== 'menu') drawStamBar(36, p.hasSword ? 48 : 18, p.stam);
+      if (state !== 'menu') { drawHpBar(34, 14, p.hp); drawStamBar(36, 48, p.stam); }
     }
 
     function drawApple() {
@@ -1497,6 +1501,10 @@
       ctx.fillRect(x, y, w, h);
       ctx.fillStyle = '#ffd23a';
       ctx.fillRect(x, y, w * clamp(v / MAX_STAM, 0, 1), h);
+      if (hud.stamFrom > v) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x + w * clamp(v / MAX_STAM, 0, 1), y, w * clamp((hud.stamFrom - v) / MAX_STAM, 0, 1), h);
+      }
       ctx.restore();
     }
 
