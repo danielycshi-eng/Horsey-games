@@ -9,7 +9,7 @@
   <style>
     body { overflow: hidden; margin: 0; background: #0a0e27; display: block; }
     canvas { display: block; position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
-    .back-link { z-index: 30; }
+    .back-link { z-index: 30; top: 56px; left: 24px; }
 
     #menu {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 20;
@@ -1372,22 +1372,74 @@
       }
       drawBooms();
       if (enemy && !enemy.dead && enemy.J) drawEnemyBar(enemy.J.head.x, enemy.J.head.y - 24, enemy.hp);
-      /* your health sits in the top-left corner, in screen pixels, under the back link */
+      /* your health sits in the top-left corner, in screen pixels, above the back link */
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (!p.dead && p.hasSword) drawHpBar(18, 58, p.hp);
+      if (p.hasSword) drawHpBar(34, 14, p.hp);
     }
 
+    function metalGrad(y0, y1) {
+      var g = ctx.createLinearGradient(0, y0, 0, y1);
+      g.addColorStop(0, '#f4f7fb'); g.addColorStop(0.42, '#a3adbb');
+      g.addColorStop(0.58, '#59626f'); g.addColorStop(1, '#cfd6e0');
+      return g;
+    }
+
+    /* a metal scroll that starts at (sx, sy) and winds inward */
+    function metalCurl(sx, sy, r, a0, dir) {
+      var cx = sx - r * Math.cos(a0), cy = sy - r * Math.sin(a0), t, n = 40, end = Math.PI * 2.4;
+      ctx.beginPath();
+      for (var i = 0; i <= n; i++) {
+        t = end * i / n;
+        var rr = r * (1 - t / (Math.PI * 3)), a = a0 + dir * t;
+        if (i === 0) ctx.moveTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a));
+        else ctx.lineTo(cx + rr * Math.cos(a), cy + rr * Math.sin(a));
+      }
+      ctx.stroke();
+    }
+
+    /* slanted (parallelogram) health bar in a curled metal frame */
     function drawHpBar(x, y, hp) {
-      var w = 240, h = 22;
+      var w = 240, h = 22, s = 12, f = clamp(hp / MAX_HP, 0, 1);
+      function shape(x0, y0, ww, hh, sk) {
+        ctx.beginPath();
+        ctx.moveTo(x0 + sk, y0); ctx.lineTo(x0 + sk + ww, y0);
+        ctx.lineTo(x0 + ww, y0 + hh); ctx.lineTo(x0, y0 + hh); ctx.closePath();
+      }
       ctx.save();
-      ctx.fillStyle = 'rgba(10,14,39,0.85)';
-      ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
-      ctx.fillStyle = '#7bffb2';
-      ctx.fillRect(x, y, w * clamp(hp / MAX_HP, 0, 1), h);
-      ctx.fillStyle = '#ffffff';
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      /* dark well */
+      shape(x, y, w, h, s);
+      ctx.fillStyle = 'rgba(10,14,39,0.9)'; ctx.fill();
+      /* the health itself, clipped to the slant */
+      ctx.save();
+      shape(x, y, w, h, s); ctx.clip();
+      var g = ctx.createLinearGradient(0, y, 0, y + h);
+      g.addColorStop(0, '#b8ffd6'); g.addColorStop(0.5, '#4fe08f'); g.addColorStop(1, '#2a9e5e');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, (w + s) * f, h);
+      ctx.restore();
+      /* metal frame + curls */
+      ctx.strokeStyle = metalGrad(y - 14, y + h + 14);
+      ctx.lineWidth = 4;
+      shape(x - 2, y - 2, w + 4, h + 4, s);
+      ctx.stroke();
+      ctx.lineWidth = 3;
+      metalCurl(x - 2, y + h + 2, 11, 0, -1);          /* bottom-left, curls up and back */
+      metalCurl(x + s + w + 2, y - 2, 11, Math.PI, -1); /* top-right, curls down and out */
+      ctx.lineWidth = 2.5;
+      metalCurl(x + s + 18, y - 2, 6, Math.PI / 2, 1);  /* little top flourish */
+      metalCurl(x + w - 22, y + h + 2, 6, -Math.PI / 2, 1);
+      /* rivets */
+      ctx.fillStyle = '#e8edf4';
+      ctx.beginPath(); ctx.arc(x + s / 2 + 4, y + h / 2, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + w + s / 2 - 4, y + h / 2, 2, 0, Math.PI * 2); ctx.fill();
+      /* number */
       ctx.font = 'bold 15px sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(Math.ceil(hp)), x + w / 2, y + h / 2 + 1);
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,39,0.9)';
+      ctx.strokeText(String(Math.ceil(hp)), x + (w + s) / 2, y + h / 2 + 1);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(String(Math.ceil(hp)), x + (w + s) / 2, y + h / 2 + 1);
       ctx.restore();
     }
 
@@ -1403,18 +1455,50 @@
 
     /* a sword whose grip sits at (x, y), pointing along (ux, uy) */
     function drawSword(x, y, ux, uy, glow) {
+      /* along = distance up the blade, side = distance across it */
+      var px = -uy, py = ux, L = SWORD_LEN;
+      function X(a, b) { return x + ux * a + px * b; }
+      function Y(a, b) { return y + uy * a + py * b; }
       ctx.save();
-      ctx.lineCap = 'round';
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       if (glow) { ctx.shadowColor = '#fff3a8'; ctx.shadowBlur = glow; }
-      ctx.strokeStyle = '#e8eef7'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(x + ux * 6, y + uy * 6);
-      ctx.lineTo(x + ux * SWORD_LEN, y + uy * SWORD_LEN); ctx.stroke();
-      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 4;
+      /* blade: wide at the guard, tapering to a sharp point */
+      ctx.fillStyle = '#e6edf7';
       ctx.beginPath();
-      ctx.moveTo(x + ux * 6 - uy * 8, y + uy * 6 + ux * 8);
-      ctx.lineTo(x + ux * 6 + uy * 8, y + uy * 6 - ux * 8); ctx.stroke();
-      ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(x - ux * 6, y - uy * 6); ctx.lineTo(x + ux * 4, y + uy * 4); ctx.stroke();
+      ctx.moveTo(X(6, -3.6), Y(6, -3.6)); ctx.lineTo(X(L - 9, -3), Y(L - 9, -3));
+      ctx.lineTo(X(L, 0), Y(L, 0));
+      ctx.lineTo(X(L - 9, 3), Y(L - 9, 3)); ctx.lineTo(X(6, 3.6), Y(6, 3.6));
+      ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0;
+      /* bevel: one half of the blade a shade darker */
+      ctx.fillStyle = '#9fb0c6';
+      ctx.beginPath();
+      ctx.moveTo(X(6, 0), Y(6, 0)); ctx.lineTo(X(L, 0), Y(L, 0));
+      ctx.lineTo(X(L - 9, 3), Y(L - 9, 3)); ctx.lineTo(X(6, 3.6), Y(6, 3.6));
+      ctx.closePath(); ctx.fill();
+      /* fuller groove */
+      ctx.strokeStyle = '#6f8098'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(X(9, 0), Y(9, 0)); ctx.lineTo(X(L - 14, 0), Y(L - 14, 0)); ctx.stroke();
+      /* crossguard with ends curling toward the blade */
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(X(9, -12), Y(9, -12));
+      ctx.quadraticCurveTo(X(4, -11), Y(4, -11), X(4, -5), Y(4, -5));
+      ctx.lineTo(X(4, 5), Y(4, 5));
+      ctx.quadraticCurveTo(X(4, 11), Y(4, 11), X(9, 12), Y(9, 12));
+      ctx.stroke();
+      ctx.fillStyle = '#ff3b3b';
+      ctx.beginPath(); ctx.arc(X(4, 0), Y(4, 0), 2.2, 0, Math.PI * 2); ctx.fill();
+      /* leather grip with a wrap */
+      ctx.strokeStyle = '#6b4220'; ctx.lineWidth = 4.2;
+      ctx.beginPath(); ctx.moveTo(X(-8, 0), Y(-8, 0)); ctx.lineTo(X(2, 0), Y(2, 0)); ctx.stroke();
+      ctx.strokeStyle = '#c08a52'; ctx.lineWidth = 1;
+      for (var k = -6; k <= 0; k += 3) {
+        ctx.beginPath(); ctx.moveTo(X(k, -2), Y(k, -2)); ctx.lineTo(X(k + 2, 2), Y(k + 2, 2)); ctx.stroke();
+      }
+      /* pommel */
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath(); ctx.arc(X(-10, 0), Y(-10, 0), 3.2, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
 
