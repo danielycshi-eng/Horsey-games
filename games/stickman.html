@@ -9,7 +9,7 @@
   <style>
     body { overflow: hidden; margin: 0; background: #0a0e27; display: block; }
     canvas { display: block; position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
-    .back-link { z-index: 30; top: 56px; left: 24px; }
+    .back-link { z-index: 30; top: 68px; left: 24px; }
 
     #menu {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 20;
@@ -147,6 +147,7 @@
     var G = 2300, RUN = 340, ACC_G = 2800, ACC_A = 1700, FRIC = 3200;
     var FLIP_T = 0.25;
     var JUMP = 860, DASH = 1150, DASH_T = 0.16, DASH_CD = 0.55;
+    var MAX_STAM = 100, DASH_COST = 30, STAM_REGEN = 10;   /* endurance: a dash costs 30, refills 10/s */
     var PW = 22, PH = 98, TOOTH = 34;
     var LEN = { thigh: 23, shin: 23, upper: 17, fore: 17, torso: 30, head: 11 };
     var LEG = LEN.thigh + LEN.shin;
@@ -465,7 +466,7 @@
       p.jumping = false; p.cut = false;
       p.airJumps = 1; p.flip = 0;
       p.dead = false; p.deadT = 0;
-      p.dashT = 0; p.cool = 0; p.canDash = true;
+      p.dashT = 0; p.cool = 0; p.canDash = true; p.stam = MAX_STAM;
       p.landT = 0; p.landAmt = 0; p.phase = 0; p.plant = 1;
       p.inv = 0; p.stun = 0;   /* health carries over; respawn() handles it */
       p.swingT = 0; p.swingCool = 0; p.swingBuf = 0; p.swingHit = false; p.trail = [];
@@ -1164,7 +1165,10 @@
         p.dashBuf = p.jumpBuf; p.jumpBuf = 0;
       }
 
-      if (p.dashBuf > 0 && p.cool <= 0 && p.canDash) {
+      if (p.stam < MAX_STAM) p.stam = Math.min(MAX_STAM, p.stam + STAM_REGEN * dt);
+      /* no dash unless you can afford it */
+      if (p.dashBuf > 0 && p.cool <= 0 && p.canDash && p.stam >= DASH_COST) {
+        p.stam -= DASH_COST;
         p.dashT = DASH_T; p.cool = DASH_CD; p.canDash = false;
         p.dashBuf = 0; p.squat = 0; p.jumping = false; p.flip = 0;
         spawnDash();
@@ -1434,6 +1438,7 @@
         ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
       }
       if (p.hasSword) drawHpBar(34, 14, p.hp);
+      if (state !== 'menu') drawStamBar(36, p.hasSword ? 48 : 18, p.stam);
     }
 
     function drawApple() {
@@ -1481,6 +1486,17 @@
         ctx.lineTo(sx + r * 0.3, sy + r * 0.3); ctx.lineTo(sx, sy + r); ctx.lineTo(sx - r * 0.3, sy + r * 0.3);
         ctx.lineTo(sx - r, sy); ctx.lineTo(sx - r * 0.3, sy - r * 0.3); ctx.closePath(); ctx.fill();
       }
+      ctx.restore();
+    }
+
+    /* endurance: plain yellow bar, no frame */
+    function drawStamBar(x, y, v) {
+      var w = 170, h = 9;
+      ctx.save();
+      ctx.fillStyle = 'rgba(10,14,39,0.85)';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#ffd23a';
+      ctx.fillRect(x, y, w * clamp(v / MAX_STAM, 0, 1), h);
       ctx.restore();
     }
 
