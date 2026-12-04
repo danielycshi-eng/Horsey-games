@@ -151,7 +151,7 @@
     var LEN = { thigh: 23, shin: 23, upper: 17, fore: 17, torso: 30, head: 11 };
     var LEG = LEN.thigh + LEN.shin;
     var START_X = 160, START_Y = 620;
-    var SAVE_KEY = 'stickman_level';
+    var SAVE_KEY = 'stickman_level', HP_KEY = 'stickman_hp';
 
     /* ---------------- levels ----------------
        What each move reaches (edge to edge, same height):
@@ -223,7 +223,7 @@
                [2390, 200, 300], [3010, 140, 420], [3540, 400, 420]],
         spikes: [[960, 620]] },
 
-      { w: 4100, goal: [3930, 400],
+      { w: 4100, goal: [3930, 400], apple: [2440, 340],
         cols: [[0, 360, 620], [538, 34, 480], [750, 360, 560], [1500, 140, 560],
                [2210, 140, 560], [2350, 180, 340], [2900, 160, 340], [3630, 400, 400]],
         spikes: [[555, 480], [2917, 340]],
@@ -289,6 +289,7 @@
       START_Y = L.cols[0][2];
       pedestal = L.pedestal ? { x: L.pedestal[0], y: L.pedestal[1] } : null;
       swordTaken = false;
+      apple = L.apple ? { x: L.apple[0], y: L.apple[1], eaten: false } : null;
     }
 
     /* ---------------- helpers ---------------- */
@@ -466,7 +467,7 @@
       p.dead = false; p.deadT = 0;
       p.dashT = 0; p.cool = 0; p.canDash = true;
       p.landT = 0; p.landAmt = 0; p.phase = 0; p.plant = 1;
-      p.hp = MAX_HP; p.inv = 0; p.stun = 0;
+      p.inv = 0; p.stun = 0;   /* health carries over; respawn() handles it */
       p.swingT = 0; p.swingCool = 0; p.swingBuf = 0; p.swingHit = false; p.trail = [];
       var L = LEVELS[level];
       /* once you've passed the pedestal room you always have the sword */
@@ -583,6 +584,8 @@
 
     /* ---------------- death: he breaks apart ---------------- */
     function die() {
+      /* a spike or the pit takes everything that's left: the whole bar goes white */
+      if (p.hp > 0) loseHp(p.hp);
       p.dead = true; p.deadT = 0;
       pieces = [];
       breakApart(joints, p.vx, p.vy, ORANGE);
@@ -689,6 +692,10 @@
     /* cut straight back to the start: no camera pan, it just jumps there */
     function respawn() {
       resetPlayer();
+      /* dying puts your health back to what it was when the level began */
+      p.hp = levelHp;
+      hud.loseFrom = p.hp; hud.loseT = 0; hud.gainT = 0;
+      if (apple) apple.eaten = false;
       resetEnemy();
       pieces = [];   // no body left behind
       cam.look = p.face * LOOK;
@@ -705,9 +712,21 @@
       return clamp(n, 0, LEVELS.length - 1);
     }
 
+    function saveHp(v) {
+      try { localStorage.setItem(HP_KEY, String(Math.round(v))); } catch (e) {}
+    }
+    function loadHp() {
+      var v = NaN;
+      try { v = parseInt(localStorage.getItem(HP_KEY), 10); } catch (e) {}
+      return isNaN(v) || v <= 0 ? MAX_HP : clamp(v, 1, MAX_HP);
+    }
+
     function enterLevel(n) {
       buildLevel(n);
       saveLevel(n);
+      /* health doesn't refill between levels */
+      levelHp = p.hp;
+      saveHp(levelHp);
       lines = []; ghosts = []; sparks = [];
       respawn();
       levelTag.textContent = 'Level ' + (n + 1) + ' / ' + LEVELS.length;
@@ -745,6 +764,24 @@
     var MAX_HP = 100, SWING_T = 0.32, SWING_CD = 0.3, SWORD_LEN = 44, SWORD_DMG = 10;
     var RED = '#ff3b3b';
     var enemy = null, keyItem = null, pedestal = null, swordTaken = false, booms = [];
+    var apple = null, APPLE_HP = 30, levelHp = MAX_HP;
+    /* health bar animation: loseFrom..hp is the white chunk you just lost
+       (it goes 1s after the last hit), gainFrom..hp is a heal fading
+       white -> green, flash is the red screen flash */
+    var hud = { loseFrom: MAX_HP, loseT: 0, gainFrom: 0, gainT: 0, flash: 0 };
+
+    function loseHp(n) {
+      hud.loseFrom = Math.max(hud.loseFrom, p.hp);
+      p.hp = Math.max(0, p.hp - n);
+      hud.loseT = 1;                    /* every new hit restarts the second */
+      if (p.hasSword) hud.flash = 1;
+    }
+
+    function gainHp(n) {
+      hud.gainFrom = p.hp;
+      p.hp = Math.min(MAX_HP, p.hp + n);
+      hud.gainT = 1;
+    }
 
     /* His two attacks. wind = the visible wind-up you can react to,
        active = when it can hit, rec = recovery. Boxes are measured up from
@@ -813,7 +850,7 @@
 
     function hurtPlayer(dmg, dir) {
       if (p.dead || p.inv > 0) return;
-      p.hp = Math.max(0, p.hp - dmg);
+      loseHp(dmg);
       p.inv = 0.6; p.stun = 0.22;
       p.vx = dir * 330; p.vy = -260; p.onGround = false;
       p.dashT = 0; p.swingT = 0; p.squat = 0;
@@ -976,6 +1013,20 @@
 
     function updateCombat(dt) {
       var i;
+      /* health bar animation */
+      if (hud.flash > 0) hud.flash = Math.max(0, hud.flash - dt / 0.35);
+      if (hud.gainT > 0) hud.gainT -= dt;
+      if (hud.loseT > 0) hud.loseT -= dt;
+      else hud.loseFrom = p.hp;
+
+      /* the apple: +30 health */
+      if (apple && !apple.eaten && !p.dead &&
+          boxesTouch(bodyBox(p.x, p.y), { x: apple.x - 14, y: apple.y - 32, w: 28, h: 32 })) {
+        apple.eaten = true;
+        gainHp(APPLE_HP);
+        burst(apple.x, apple.y - 14, 16, ['#ff4d4d', '#7bffb2', '#ffffff'], 300);
+      }
+
       /* the sword on its pedestal */
       if (pedestal && !swordTaken && !p.dead &&
           boxesTouch(bodyBox(p.x, p.y), { x: pedestal.x - 30, y: pedestal.y - 120, w: 60, h: 120 })) {
@@ -1364,6 +1415,7 @@
       drawPieces();
       drawEnemy();
       drawKey();
+      drawApple();
       if (joints && !p.dead) {
         /* blink while you're briefly invincible after a hit */
         var blink = p.inv > 0 && Math.floor(p.inv / 0.08) % 2 === 0;
@@ -1374,7 +1426,29 @@
       if (enemy && !enemy.dead && enemy.J) drawEnemyBar(enemy.J.head.x, enemy.J.head.y - 24, enemy.hp);
       /* your health sits in the top-left corner, in screen pixels, above the back link */
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (hud.flash > 0) {
+        ctx.fillStyle = 'rgba(255,30,30,' + (0.32 * hud.flash) + ')';
+        ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+      }
       if (p.hasSword) drawHpBar(34, 14, p.hp);
+    }
+
+    function drawApple() {
+      if (!apple || apple.eaten) return;
+      var x = apple.x, y = apple.y - 13 + Math.sin(T * 2.2) * 2;
+      ctx.save();
+      ctx.fillStyle = '#e8322f';
+      ctx.beginPath(); ctx.arc(x - 4, y, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(x + 4, y, 9, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff7a6b';
+      ctx.beginPath(); ctx.arc(x - 6, y - 3, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#6b4220'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x, y - 7); ctx.quadraticCurveTo(x + 1, y - 13, x + 3, y - 15); ctx.stroke();
+      ctx.fillStyle = '#4fe08f';
+      ctx.beginPath(); ctx.moveTo(x + 2, y - 11);
+      ctx.quadraticCurveTo(x + 8, y - 18, x + 13, y - 13);
+      ctx.quadraticCurveTo(x + 7, y - 8, x + 2, y - 11); ctx.fill();
+      ctx.restore();
     }
 
     function metalGrad(y0, y1) {
@@ -1415,8 +1489,21 @@
       shape(x, y, w, h, s); ctx.clip();
       var g = ctx.createLinearGradient(0, y, 0, y + h);
       g.addColorStop(0, '#b8ffd6'); g.addColorStop(0.5, '#4fe08f'); g.addColorStop(1, '#2a9e5e');
+      var W = w + s;
       ctx.fillStyle = g;
-      ctx.fillRect(x, y, (w + s) * f, h);
+      ctx.fillRect(x, y, W * f, h);
+      /* just healed: the new part starts white and turns green */
+      if (hud.gainT > 0 && hud.gainFrom < hp) {
+        var g0 = clamp(hud.gainFrom / MAX_HP, 0, 1);
+        ctx.fillStyle = 'rgba(255,255,255,' + clamp(hud.gainT / 0.65, 0, 1) + ')';
+        ctx.fillRect(x + W * g0, y, W * (f - g0), h);
+      }
+      /* just lost: that chunk sits white for a second, then goes */
+      if (hud.loseFrom > hp) {
+        var l1 = clamp(hud.loseFrom / MAX_HP, 0, 1);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(x + W * f, y, W * (l1 - f), h);
+      }
       ctx.restore();
       /* metal frame + curls */
       ctx.strokeStyle = metalGrad(y - 14, y + h + 14);
@@ -1433,13 +1520,19 @@
       ctx.fillStyle = '#e8edf4';
       ctx.beginPath(); ctx.arc(x + s / 2 + 4, y + h / 2, 2, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(x + w + s / 2 - 4, y + h / 2, 2, 0, Math.PI * 2); ctx.fill();
-      /* number */
-      ctx.font = 'bold 15px sans-serif';
+      /* number: narrow, slanted, fire-coloured with a flickering glow */
+      var tx = x + W / 2, ty = y + h / 2 + 1, txt = String(Math.ceil(hp));
+      ctx.font = 'italic 900 19px Impact, "Arial Narrow", "Haettenschweiler", sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(10,14,39,0.9)';
-      ctx.strokeText(String(Math.ceil(hp)), x + (w + s) / 2, y + h / 2 + 1);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(String(Math.ceil(hp)), x + (w + s) / 2, y + h / 2 + 1);
+      ctx.lineWidth = 3.5; ctx.strokeStyle = '#2a0a00';
+      ctx.strokeText(txt, tx, ty);
+      var fire = ctx.createLinearGradient(0, y - 2, 0, y + h + 2);
+      fire.addColorStop(0, '#fff6b0'); fire.addColorStop(0.35, '#ffc23a');
+      fire.addColorStop(0.7, '#ff6a00'); fire.addColorStop(1, '#d81e00');
+      ctx.shadowColor = '#ff5a00';
+      ctx.shadowBlur = 7 + 3 * Math.sin(T * 13) + 2 * Math.sin(T * 7.3);
+      ctx.fillStyle = fire;
+      ctx.fillText(txt, tx, ty);
       ctx.restore();
     }
 
@@ -1573,6 +1666,7 @@
       winBox.classList.remove('show');
       levelTag.classList.add('show');
       keys = {};
+      p.hp = fromLevel === 0 ? MAX_HP : loadHp();
       enterLevel(fromLevel);
       if (fromLevel === 0) { hint.innerHTML = HINT_HTML; hint.classList.add('show'); hintT = 8; }
     }
