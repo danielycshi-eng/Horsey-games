@@ -1371,8 +1371,34 @@
         if (p.hasSword) drawHeldSword();
       }
       drawBooms();
-      if (joints && !p.dead && p.hasSword) drawBar(joints.head.x, joints.head.y - 26, p.hp, '#7bffb2');
-      if (enemy && !enemy.dead && enemy.J) drawBar(enemy.J.head.x, enemy.J.head.y - 26, enemy.hp, RED);
+      if (enemy && !enemy.dead && enemy.J) drawEnemyBar(enemy.J.head.x, enemy.J.head.y - 24, enemy.hp);
+      /* your health sits in the top-left corner, in screen pixels, under the back link */
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!p.dead && p.hasSword) drawHpBar(18, 58, p.hp);
+    }
+
+    function drawHpBar(x, y, hp) {
+      var w = 240, h = 22;
+      ctx.save();
+      ctx.fillStyle = 'rgba(10,14,39,0.85)';
+      ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+      ctx.fillStyle = '#7bffb2';
+      ctx.fillRect(x, y, w * clamp(hp / MAX_HP, 0, 1), h);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(Math.ceil(hp)), x + w / 2, y + h / 2 + 1);
+      ctx.restore();
+    }
+
+    function drawEnemyBar(x, y, hp) {
+      var w = 56, h = 5;
+      ctx.save();
+      ctx.fillStyle = 'rgba(10,14,39,0.85)';
+      ctx.fillRect(x - w / 2 - 1, y - h / 2 - 1, w + 2, h + 2);
+      ctx.fillStyle = RED;
+      ctx.fillRect(x - w / 2, y - h / 2, w * clamp(hp / MAX_HP, 0, 1), h);
+      ctx.restore();
     }
 
     /* a sword whose grip sits at (x, y), pointing along (ux, uy) */
@@ -1442,20 +1468,6 @@
         ctx.beginPath(); ctx.arc(b.x, b.y, 4 + 7 * (1 - t), 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
-    }
-
-    function drawBar(x, y, hp, color) {
-      var w = 56, h = 10;
-      ctx.save();
-      ctx.fillStyle = 'rgba(10,14,39,0.85)';
-      ctx.fillRect(x - w / 2 - 1.5, y - h / 2 - 1.5, w + 3, h + 3);
-      ctx.fillStyle = color;
-      ctx.fillRect(x - w / 2, y - h / 2, w * clamp(hp / MAX_HP, 0, 1), h);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 9px sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(Math.ceil(hp)), x, y + 0.5);
-      ctx.restore();
     }
 
     /* ---------------- loop ---------------- */
