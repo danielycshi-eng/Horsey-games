@@ -262,7 +262,25 @@
       /* level 15: a golden apple on a pedestal. +25 golden health on top of
          your 100, and it heals everything you'd lost. */
       { w: 2300, goal: [2160, 620], goldApple: [1500, 620],
-        cols: [[0, 640, 620], [820, 300, 560], [1300, 1000, 620]] }
+        cols: [[0, 640, 620], [820, 300, 560], [1300, 1000, 620]] },
+
+      /* level 16: a green stickman with something to tell you. Past the
+         wall (where the camera cuts to) is a look at the sword you're after. */
+      { w: 3800, goal: [1700, 620], npc: [900, 620], preview: [3400, 620],
+        cols: [[0, 3800, 620], [1850, 140, -600]] },
+
+      /* level 17: the enemy fortress. Climb the left tower, drop into the
+         arena, get the key from the sword guy past the right tower, open the
+         cage under the tavern, take the sword, and get back out through the
+         door above where you started. */
+      { w: 4400, goal: [250, 240], needs: 'bigsword', cage: [2380, 620], apple: [2380, 380], tavern: [2190, 380, 380],
+        cols: [[0, 4400, 620], [360, 160, 240], [3800, 160, 250]],
+        plats: [[200, 160, 240], [150, 100, 495], [0, 100, 370], [560, 110, 500], [690, 100, 375],
+                [1450, 140, 480], [1700, 160, 300], [2000, 140, 500], [2180, 400, 380],
+                [2800, 160, 470], [3300, 160, 470], [3600, 100, 500], [3710, 80, 370],
+                [4000, 100, 500], [4130, 100, 375]],
+        archers: [[440, 240], [1780, 300], [3880, 250]],
+        blades: [900, 1150, 1300, 1900, 2100, 2650, 2900, 3100, 3350, 3550, 4150, 4300], keyBlade: 4150 }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -319,6 +337,13 @@
       swordTaken = false;
       apple = L.apple ? { x: L.apple[0], y: L.apple[1], eaten: false } : null;
       goldApple = L.goldApple ? { x: L.goldApple[0], y: L.goldApple[1], eaten: false } : null;
+      /* floating platforms (no spikes) */
+      var PL = L.plats || [];
+      for (i = 0; i < PL.length; i++) solids.push({ x: PL[i][0], y: PL[i][2], w: PL[i][1], h: 18, plat: true });
+      cage = L.cage ? { x: L.cage[0], y: L.cage[1], open: false } : null;
+      bigTaken = false;
+      npc = L.npc ? { x: L.npc[0], y: L.npc[1], face: -1, pose: null, J: null } : null;
+      talk = null; talkDone = false; arrows = [];
     }
 
     /* ---------------- helpers ---------------- */
@@ -502,6 +527,8 @@
       /* once you've passed the pedestal room you always have the sword */
       var swordRoom = 5;
       p.hasSword = level > swordRoom || (level === swordRoom && swordTaken);
+      /* the fortress sword: yours for good once you've carried it out */
+      p.bigSword = level > FORT_ROOM || (level === FORT_ROOM && bigTaken);
       pose = null;
       animate(0);
     }
@@ -790,6 +817,7 @@
       var need = LEVELS[level].needs;
       if (need === 'sword') return p.hasSword;
       if (need === 'key') return !!p.hasKey;
+      if (need === 'bigsword') return !!p.bigSword;
       if (need === 'clear') {
         for (var i = 0; i < enemies.length; i++) if (!enemies[i].dead) return false;
         return true;
@@ -803,6 +831,13 @@
 
     /* ================= sword & the red stickman ================= */
     var MAX_HP = 100, SWING_T = 0.32, SWING_CD = 0.3, SWORD_LEN = 44, SWORD_DMG = 10;
+    /* the fortress sword: 15 damage, 25 on a crit, and it reaches further */
+    var BIG_LEN = 60, BIG_DMG = 15, BIG_CRIT = 25, FORT_ROOM = 16;
+    var cage = null, bigTaken = false, arrows = [], ARROW_DMG = 10, ARCHER_HP = 150;
+    var npc = null, talk = null, talkDone = false;
+    var TALK_LINES = ['Wow! What are you doing here?', 'Enemy base is up ahead!',
+                      'But they do have a good sword...', "But it's guarded heavily.",
+                      'You will have to fight for it!'];
     var RED = '#ff3b3b';
     var enemies = [], keyItem = null, pedestal = null, swordTaken = false, booms = [];
     var apple = null, APPLE_HP = 30, levelHp = MAX_HP;
@@ -853,7 +888,9 @@
        his feet: the punch is high (head/chest), the kick is low (legs/belly). */
     var ATTACKS = {
       punch: { wind: 0.17, active: 0.09, rec: 0.24, dmg: 5,  reach: 54, top: 108, bot: 48 },
-      kick:  { wind: 0.27, active: 0.11, rec: 0.38, dmg: 10, reach: 76, top: 72,  bot: 8 }
+      kick:  { wind: 0.27, active: 0.11, rec: 0.38, dmg: 10, reach: 76, top: 72,  bot: 8 },
+      /* the fortress sword guys: an overhead chop */
+      slash: { wind: 0.3,  active: 0.1,  rec: 0.36, dmg: 10, reach: 92, top: 140, bot: 0 }
     };
 
     var STANCE     = { lean: 0.12, tilt: -0.05, lt: 0.38, ls: -0.25, rt: -0.22, rs: -0.55,
@@ -868,6 +905,12 @@
                        lu: 1.3, lf: 2.2, ru: -0.6, rf: -0.2 };
     var KICK_HIT   = { lean: -0.42, tilt: 0.12, lt: -0.1, ls: -0.15, rt: 1.62, rs: 1.62,
                        lu: 1.65, lf: 2.0, ru: -1.0, rf: -0.7 };
+    var SLASH_WIND = { lean: -0.12, tilt: -0.05, lt: 0.38, ls: -0.25, rt: -0.22, rs: -0.55,
+                       lu: 0.6, lf: 1.6, ru: 3.5, rf: 3.95 };
+    var SLASH_HIT  = { lean: 0.32, tilt: 0.1, lt: 0.7, ls: -0.15, rt: -0.4, rs: -0.6,
+                       lu: -0.5, lf: -0.3, ru: 0.95, rf: 0.5 };
+    var LUNGE      = { lean: 0.6, tilt: 0.2, lt: 0.9, ls: -0.1, rt: -0.6, rs: -0.75,
+                       lu: -0.9, lf: -0.6, ru: -1.4, rf: -1.15 };
     var HURT       = { lean: -0.42, tilt: -0.3, lt: 0.3, ls: 0.0, rt: -0.4, rs: -0.6,
                        lu: -0.8, lf: -0.5, ru: -1.1, rf: -0.9 };
 
@@ -876,13 +919,14 @@
     }
     function bodyBox(x, y) { return { x: x - PW / 2, y: y - PH, w: PW, h: PH }; }
 
-    function makeEnemy(x, y, free, hasKey) {
-      /* level 7/8 guards own the platform they stand on and never leave it.
-         Free fighters (the tower level) can go anywhere and jump. */
+    function makeEnemy(x, y, free, hasKey, kind) {
+      /* level 7/8 guards own the platform they stand on and never leave it,
+         and so do archers. Free fighters can go anywhere and jump. */
       var home = { x0: 0, x1: WORLD_W }, L = LEVELS[level];
       if (!free) {
-        for (var i = 0; i < L.cols.length; i++) {
-          var c = L.cols[i];
+        var all = L.cols.concat(L.plats || []);
+        for (var i = 0; i < all.length; i++) {
+          var c = all[i];
           if (x >= c[0] && x <= c[0] + c[1] && c[2] === y) home = { x0: c[0], x1: c[0] + c[1] };
         }
       }
@@ -892,7 +936,9 @@
                 high: false, dead: false, flash: 0, backT: 0, readSwing: false, readDash: false,
                 free: !!free, key: !!hasKey, mode: free ? 'post' : 'fight', flank: 0,
                 jumpVx: 0, jumpCool: 0, airT: 0, recent: 0, recentT: 0, struggleT: 0,
-                blockT: 0, lastSwing: -1 };
+                blockT: 0, lastSwing: -1, kind: kind || (free ? 'crew' : 'guard'),
+                maxHp: MAX_HP, lungeCool: 0.8, shootCool: 1 + Math.random(), aim: 0 };
+      if (e.kind === 'archer') { e.hp = e.maxHp = ARCHER_HP; e.mode = 'fight'; }
       return e;
     }
 
@@ -902,6 +948,11 @@
       enemies = [];
       if (L.enemy) enemies.push(makeEnemy(L.enemy[0], L.enemy[1], false, true));
       if (L.crew) for (i = 0; i < L.crew.length; i++) enemies.push(makeEnemy(L.crew[i][0], L.crew[i][1], true, false));
+      if (L.blades) for (i = 0; i < L.blades.length; i++)
+        enemies.push(makeEnemy(L.blades[i], L.cols[0][2], true, L.blades[i] === L.keyBlade, 'blade'));
+      if (L.archers) for (i = 0; i < L.archers.length; i++)
+        enemies.push(makeEnemy(L.archers[i][0], L.archers[i][1], false, false, 'archer'));
+      arrows = [];
       for (i = 0; i < enemies.length; i++) animateEnemy(enemies[i], 0);
     }
 
@@ -961,6 +1012,7 @@
         if (s.col && s.x < x1 && s.x + s.w > x0 && s.y < top) top = s.y;
       }
       var apex = Math.min(top - 50, e.y - (clearance || 0));
+      if (e.y - apex > 330) return false;   /* too high for him */
       var vy0 = -Math.sqrt(2 * G * (e.y - apex));
       var t = -vy0 / G + Math.sqrt(2 * Math.max(0, ty - apex) / G);
       e.jumpVx = clamp((tx - e.x) / t, -720, 720);
@@ -996,7 +1048,7 @@
       var i, e, fighting = 0, struggling = null;
       for (i = 0; i < enemies.length; i++) {
         e = enemies[i];
-        if (e.dead || !e.free) continue;
+        if (e.dead || e.kind !== 'crew') continue;
         if (e.mode === 'fight') {
           fighting++;
           if (e.struggleT > 0 || e.hp <= 50) struggling = e;
@@ -1006,7 +1058,7 @@
       var best = null, bd = 1e9;
       for (i = 0; i < enemies.length; i++) {
         e = enemies[i];
-        if (e.dead || !e.free || e.mode !== 'post') continue;
+        if (e.dead || e.kind !== 'crew' || e.mode !== 'post') continue;
         var d = Math.abs(p.x - e.x) + Math.abs(p.y - e.y) * 0.5;
         /* you walked right up to him */
         if (Math.abs(p.x - e.x) < 260 && Math.abs(p.y - e.y) < 130) { e.mode = 'fight'; continue; }
@@ -1036,6 +1088,7 @@
       e.flash = Math.max(0, e.flash - dt);
       if (e.jumpCool > 0) e.jumpCool -= dt;
       if (e.struggleT > 0) e.struggleT -= dt;
+      if (e.lungeCool > 0) e.lungeCool -= dt;
       if (e.recentT > 0) { e.recentT -= dt; if (e.recentT <= 0) e.recent = 0; }
 
       if (e.stun > 0) {
@@ -1052,19 +1105,50 @@
         e.airT += dt;
         e.vx = e.jumpVx;
         if (e.onGround && e.airT > 0.05) { e.act = 'idle'; e.cool = Math.min(e.cool, 0.2); e.vx *= 0.3; }
-      } else if (e.act === 'punch' || e.act === 'kick') {
+      } else if (e.act === 'lunge') {
+        /* sword guy's dash: a burst straight at you, then a chop */
+        e.actT += dt;
+        e.vx = e.face * 950;
+        if (Math.random() < 0.7) {
+          var zl = 0.16 + Math.random() * 0.08;
+          lines.push({ x: e.x - e.face * (6 + Math.random() * 40), y: e.y - 8 - Math.random() * (PH - 14),
+                       len: 40 + Math.random() * 90, f: e.face, life: zl, max: zl });
+        }
+        if (e.actT >= 0.2 || (alive && dist < 60)) {
+          e.vx = e.face * 200;
+          startAttack(e, 'slash'); e.actT = ATTACKS.slash.wind - 0.07;
+        }
+      } else if (e.act === 'draw') {
+        /* archer drawing the bow; lets go after 0.6s */
+        e.actT += dt; e.vx = 0;
+        if (alive) { e.face = dx >= 0 ? 1 : -1; e.aim = Math.atan2(p.y - 55 - (e.y - 70), Math.abs(dx)); }
+        if (e.actT >= 0.6) {
+          if (alive) fireArrow(e);
+          e.act = 'idle'; e.shootCool = 1.5 + Math.random() * 0.9;
+        }
+      } else if (ATTACKS[e.act]) {
         var A = ATTACKS[e.act];
         e.actT += dt;
-        e.vx = approach(e.vx, e.act === 'punch' && e.actT > A.wind * 0.6 ? e.face * 90 : 0, 1600 * dt);
+        e.vx = approach(e.vx, (e.act === 'punch' || e.act === 'slash') && e.actT > A.wind * 0.6 ? e.face * 90 : 0, 1600 * dt);
         if (!e.hitDone && alive && e.actT >= A.wind && e.actT < A.wind + A.active) {
           var top = (e.act === 'punch' && e.high) ? 165 : A.top;
           var hb = { x: e.face > 0 ? e.x : e.x - A.reach, y: e.y - top, w: A.reach, h: top - A.bot };
           if (boxesTouch(hb, bodyBox(p.x, p.y))) { e.hitDone = true; hurtPlayer(A.dmg, e.face); }
         }
         if (e.actT >= A.wind + A.active + A.rec) { e.act = 'idle'; e.cool = 0.35 + Math.random() * 0.35; }
+      } else if (e.kind === 'archer') {
+        /* stays on his tower: shoots at you, kicks you if you get close */
+        if (alive) { e.face = dx >= 0 ? 1 : -1; e.aim = Math.atan2(p.y - 55 - (e.y - 70), Math.abs(dx)); }
+        e.vx = approach(e.vx, 0, 1800 * dt);
+        e.cool -= dt; e.shootCool -= dt;
+        if (alive && e.onGround) {
+          if (dist < 72 && Math.abs(above) < 50 && e.cool <= 0) startAttack(e, 'kick');
+          else if (dist >= 72 && dist < 1150 && e.shootCool <= 0) { e.act = 'draw'; e.actT = 0; }
+        }
       } else if (e.free && e.mode === 'post') {
-        /* on his tower, watching you */
+        /* on his tower (or at his spot), watching you */
         if (alive) e.face = dx >= 0 ? 1 : -1;
+        if (e.kind === 'blade' && alive && Math.abs(dx) < 560 && Math.abs(above) < 220) e.mode = 'fight';
         var toPost = e.sx - e.x;
         e.vx = approach(e.vx, Math.abs(toPost) > 8 ? (toPost > 0 ? 160 : -160) : 0, 1800 * dt);
       } else {
@@ -1098,11 +1182,16 @@
         } else {
           var choice = null, high = false;
           if (alive && e.cool <= 0 && e.onGround && e.flank === 0) {
-            if (above > 45 && above < 160 && dist < 62) { choice = 'punch'; high = true; }
+            if (e.kind === 'blade') {
+              if (Math.abs(above) < 60 && dist < 86) choice = 'slash';
+              else if (Math.abs(above) < 30 && dist > 140 && dist < 330 && e.lungeCool <= 0) choice = 'lunge';
+            }
+            else if (above > 45 && above < 160 && dist < 62) { choice = 'punch'; high = true; }
             else if (above <= 45 && dist < 50) choice = 'punch';
             else if (above <= 30 && dist >= 50 && dist < 82) choice = 'kick';
           }
-          if (choice) startAttack(e, choice, high);
+          if (choice === 'lunge') { e.act = 'lunge'; e.actT = 0; e.lungeCool = 1.4 + Math.random() * 1.2; }
+          else if (choice) startAttack(e, choice, high);
           else if (!alive) e.vx = approach(e.vx, 0, 1500 * dt);
           else if (!e.free && (p.x < e.home.x0 || p.x > e.home.x1)) {
             /* you're not on his platform yet: he waits at his post */
@@ -1164,6 +1253,15 @@
       moveBody(e, dt);
       if (e.x < e.home.x0 + 12) { e.x = e.home.x0 + 12; e.vx = Math.max(0, e.vx); }
       if (e.x > e.home.x1 - 12) { e.x = e.home.x1 - 12; e.vx = Math.min(0, e.vx); }
+      /* sword guys don't stack up inside each other */
+      if (e.kind === 'blade') {
+        for (var oi = 0; oi < enemies.length; oi++) {
+          var ot = enemies[oi];
+          if (ot === e || ot.dead || Math.abs(ot.y - e.y) > 20) continue;
+          var sep = e.x - ot.x;
+          if (Math.abs(sep) < 30) e.x += (sep >= 0 ? 1 : -1) * 90 * dt;
+        }
+      }
       /* knocked into the spike pit */
       if (e.y > PIT - 40) { animateEnemy(e, dt); killEnemy(e); return; }
 
@@ -1186,10 +1284,12 @@
 
     function enemyTarget(e) {
       if (e.stun > 0) return HURT;
-      if (e.act === 'punch' || e.act === 'kick') {
+      if (e.act === 'lunge') return LUNGE;
+      if (e.kind === 'archer' && !ATTACKS[e.act]) return archerPose(e);
+      if (ATTACKS[e.act]) {
         var A = ATTACKS[e.act];
-        var W = e.act === 'punch' ? PUNCH_WIND : KICK_WIND;
-        var H = e.act === 'kick' ? KICK_HIT : (e.high ? UPPERCUT : PUNCH_HIT);
+        var W = e.act === 'punch' ? PUNCH_WIND : e.act === 'slash' ? SLASH_WIND : KICK_WIND;
+        var H = e.act === 'kick' ? KICK_HIT : e.act === 'slash' ? SLASH_HIT : (e.high ? UPPERCUT : PUNCH_HIT);
         if (e.actT < A.wind) return W;
         if (e.actT < A.wind + A.active + A.rec * 0.45) return H;
         return STANCE;
@@ -1207,13 +1307,66 @@
     function animateEnemy(e, dt) {
       var tgt = enemyTarget(e), k;
       if (!e.pose) e.pose = copyPose(tgt);
-      var striking = (e.act === 'punch' || e.act === 'kick') && e.actT >= ATTACKS[e.act].wind;
+      var striking = ATTACKS[e.act] && e.actT >= ATTACKS[e.act].wind;
       var a = 1 - Math.exp(-(striking ? 40 : e.stun > 0 ? 25 : 16) * dt);
       for (k in tgt) if (tgt.hasOwnProperty(k)) e.pose[k] += (tgt[k] - e.pose[k]) * a;
       e.faceDraw += (e.face - e.faceDraw) * (1 - Math.exp(-18 * dt));
       e.plant += ((e.onGround ? 1 : 0) - e.plant) * (1 - Math.exp(-20 * dt));
       if (e.onGround) e.phase += Math.abs(e.vx) * dt / 140 * Math.PI * 2;
       e.J = keepOutOfWalls(computeJoints(e.x, e.y, e.pose, e.faceDraw, e.plant), e.x);
+    }
+
+    /* bow held out toward you (left arm), right hand drawing the string back */
+    function archerPose(e) {
+      var th = Math.PI / 2 - e.aim;           /* angle from straight down, forward + */
+      var k = e.act === 'draw' ? clamp(e.actT / 0.45, 0, 1) : 0;
+      return { lean: 0.02, tilt: -0.04, lt: 0.32, ls: -0.12, rt: -0.28, rs: -0.4,
+               lu: th, lf: th, ru: th - 0.15 * k, rf: th - 2.7 * k - 0.2 };
+    }
+
+    function fireArrow(e) {
+      var J = e.J, sx = J ? J.lh.x : e.x, sy = J ? J.lh.y : e.y - 70;
+      var tx = p.x + p.vx * 0.15, ty = p.y - 55;
+      var dx = tx - sx, dy = ty - sy, d = Math.sqrt(dx * dx + dy * dy) || 1;
+      var sp = 1000, t = d / sp;
+      arrows.push({ x: sx, y: sy, vx: dx / d * sp, vy: dy / d * sp - 0.5 * 500 * t, stuck: 0 });
+    }
+
+    function updateArrows(dt) {
+      for (var i = arrows.length - 1; i >= 0; i--) {
+        var a = arrows[i], j;
+        if (a.stuck > 0) { a.stuck -= dt; if (a.stuck <= 0) arrows.splice(i, 1); continue; }
+        a.vy += 500 * dt; a.x += a.vx * dt; a.y += a.vy * dt;
+        if (a.x < -50 || a.x > WORLD_W + 50 || a.y > PIT + 100) { arrows.splice(i, 1); continue; }
+        if (!p.dead && a.x > p.x - PW / 2 - 4 && a.x < p.x + PW / 2 + 4 && a.y > p.y - PH && a.y < p.y) {
+          hurtPlayer(ARROW_DMG, a.vx >= 0 ? 1 : -1);
+          burst(a.x, a.y, 6, ['#ffffff', '#c98a4b'], 200);
+          arrows.splice(i, 1); continue;
+        }
+        for (j = 0; j < solids.length; j++) {
+          var sd = solids[j];
+          if (a.x > sd.x && a.x < sd.x + sd.w && a.y > sd.y && a.y < sd.y + sd.h) { a.stuck = 1.2; break; }
+        }
+      }
+    }
+
+    /* ---- the green stickman's talk ---- */
+    function startTalk() {
+      talk = { i: 0, shown: 0, cut: false };
+      keys = {}; p.jumpBuf = 0; p.dashBuf = 0; p.swingBuf = 0;
+    }
+    function advanceTalk() {
+      if (!talk) return;
+      var line = TALK_LINES[talk.i];
+      if (talk.shown < line.length) { talk.shown = line.length; return; }
+      talk.i++; talk.shown = 0;
+      if (talk.i >= TALK_LINES.length) { talk = null; talkDone = true; cam.x = cameraTarget(); return; }
+      /* "But they do have a good sword..." cuts the camera to it */
+      var wasCut = talk.cut;
+      talk.cut = talk.i === 2 || talk.i === 3;
+      var L = LEVELS[level];
+      if (talk.cut && !wasCut && L.preview) cam.x = clamp(L.preview[0] - vw / 2, 0, WORLD_W - vw);
+      if (!talk.cut && wasCut) cam.x = cameraTarget();
     }
 
     function killEnemy(e) {
@@ -1251,7 +1404,8 @@
 
     function swordTip(J) {
       var dx = J.rh.x - J.re.x, dy = J.rh.y - J.re.y, l = Math.sqrt(dx * dx + dy * dy) || 1;
-      return { x: J.rh.x + dx / l * SWORD_LEN, y: J.rh.y + dy / l * SWORD_LEN, ux: dx / l, uy: dy / l };
+      var len = p.bigSword ? BIG_LEN : SWORD_LEN;
+      return { x: J.rh.x + dx / l * len, y: J.rh.y + dy / l * len, ux: dx / l, uy: dy / l };
     }
 
     function updateCombat(dt) {
@@ -1319,14 +1473,15 @@
         for (var ei = 0; ei < enemies.length; ei++) {
         var enemy = enemies[ei];
         if (!enemy.dead && enemy.lastSwing !== p.swingId && s >= 0.3 && s <= 0.6) {
-          var hb = { x: p.face > 0 ? p.x - 10 : p.x - 72, y: p.y - 140, w: 82, h: 155 };
+          var reach = p.bigSword ? 102 : 82;
+          var hb = { x: p.face > 0 ? p.x - 10 : p.x - reach + 10, y: p.y - 140 - (p.bigSword ? 15 : 0), w: reach, h: 155 + (p.bigSword ? 15 : 0) };
           if (boxesTouch(hb, bodyBox(enemy.x, enemy.y))) {
             p.swingHit = true; enemy.lastSwing = p.swingId;
             enemy.recent++; enemy.recentT = 1.5; enemy.struggleT = 2.5;
             if (enemy.free) { enemy.mode = 'fight'; enemy.flank = 0; }
             /* hitting him while you're in the air coming down = critical hit */
             var crit = !p.onGround && p.vy > 0;
-            var dmg = crit ? SWORD_DMG * 2 : SWORD_DMG;
+            var dmg = p.bigSword ? (crit ? BIG_CRIT : BIG_DMG) : (crit ? SWORD_DMG * 2 : SWORD_DMG);
             var hx = enemy.x - p.face * 8, hy = clamp(p.y - 60, enemy.y - 90, enemy.y - 20);
             enemy.hp = Math.max(0, enemy.hp - dmg);
             enemy.flash = 0.12;
@@ -1354,6 +1509,34 @@
       }
 
       crewThink();
+      updateArrows(dt);
+
+      /* the cage under the tavern: the key opens it, then the sword is yours */
+      if (cage && !p.dead && Math.abs(p.x - cage.x) < 60 && p.y > cage.y - 30 && p.y <= cage.y + 2) {
+        if (!cage.open && p.hasKey) {
+          cage.open = true; p.hasKey = false;
+          burst(cage.x, cage.y - 90, 20, ['#c9d0da', '#ffffff', '#ffd166'], 340);
+          cam.shake = Math.max(cam.shake, 5);
+        } else if (cage.open && !bigTaken && Math.abs(p.x - cage.x) < 34) {
+          bigTaken = true; p.bigSword = true;
+          burst(cage.x, cage.y - 80, 28, ['#9fe8ff', '#ffffff', '#ffd166'], 420);
+          cam.shake = Math.max(cam.shake, 6);
+        }
+      }
+
+      /* walking up to the green stickman starts the talk */
+      if (npc && !talkDone && !talk && !p.dead && p.x > npc.x - 240) startTalk();
+      if (talk) {
+        var tl = TALK_LINES[talk.i];
+        if (talk.shown < tl.length) talk.shown = Math.min(tl.length, talk.shown + 45 * dt);
+      }
+      if (npc) {
+        npc.face = p.x >= npc.x ? 1 : -1;
+        var nb = Math.sin(T * 2.2), gest = talk && !talk.cut ? Math.sin(T * 7) : 0;
+        npc.pose = { lean: 0.03 + 0.01 * nb, tilt: 0, lt: 0.1, ls: 0, rt: -0.1, rs: 0,
+                     lu: 0.15, lf: 0.1, ru: -0.1 + (talk ? 0.9 + 0.25 * gest : 0), rf: -0.05 + (talk ? 1.6 + 0.3 * gest : 0) };
+        npc.J = computeJoints(npc.x, npc.y, npc.pose, npc.face, 1);
+      }
       for (i = 0; i < enemies.length; i++) updateEnemy(enemies[i], dt);
 
       /* the key he dropped */
@@ -1422,6 +1605,8 @@
       if (p.swingCool > 0) p.swingCool -= dt;
       /* knocked back by a hit: no control for a moment */
       if (p.stun > 0) { p.stun -= dt; dir = 0; p.jumpBuf = 0; p.dashBuf = 0; }
+      /* listening to the green stickman: stand still */
+      if (talk) { dir = 0; p.jumpBuf = 0; p.dashBuf = 0; p.swingBuf = 0; }
 
       if (p.swingBuf > 0 && p.hasSword && p.swingT <= 0 && p.swingCool <= 0 && p.stun <= 0) {
         p.swingT = SWING_T; p.swingHit = false; p.swingId = (p.swingId || 0) + 1; p.swingBuf = 0;
@@ -1517,6 +1702,7 @@
     }
 
     function updateCamera(dt) {
+      if (talk && talk.cut) return;   /* looking at the sword */
       if (state !== 'menu') cam.look += (p.face * LOOK - cam.look) * (1 - Math.exp(-3 * dt));
       var target = cameraTarget();
       cam.x += (target - cam.x) * (1 - Math.exp(-6 * dt));
@@ -1693,10 +1879,13 @@
       var sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
       var k = dpr * scale;
       ctx.setTransform(k, 0, 0, k, -(cam.x + sx) * k, sy * k);
+      drawBackdrop();
       drawLevel();
+      drawScenery();
       drawFx();
       drawPieces();
       drawEnemy();
+      drawArrows();
       drawKey();
       drawApple();
       if (joints && !p.dead) {
@@ -1708,7 +1897,7 @@
       drawBooms();
       for (var en = 0; en < enemies.length; en++) {
         var eb = enemies[en];
-        if (!eb.dead && eb.J) drawEnemyBar(eb.J.head.x, eb.J.head.y - 24, eb.hp);
+        if (!eb.dead && eb.J) drawEnemyBar(eb.J.head.x, eb.J.head.y - 24, eb.hp, eb.maxHp);
       }
       /* your health sits in the top-left corner, in screen pixels, above the back link */
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1724,6 +1913,7 @@
         ctx.fillStyle = vg;
         ctx.fillRect(0, 0, vw2, vh2);
       }
+      if (talk) drawTalkBox();
       if (state !== 'menu') { drawHpBar(HP_X, HP_Y, p.hp); drawStamBar(36, 48, p.stam); }
     }
 
@@ -1944,18 +2134,236 @@
       ctx.restore();
     }
 
-    function drawEnemyBar(x, y, hp) {
+    /* the fortress sword: long ice-blue blade with a glowing edge, gold
+       winged guard, blue gem and glowing runes */
+    function drawBigSword(x, y, ux, uy, glow) {
+      var px = -uy, py = ux, L = BIG_LEN, k;
+      function X(a, b) { return x + ux * a + px * b; }
+      function Y(a, b) { return y + uy * a + py * b; }
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.shadowColor = '#6fd8ff'; ctx.shadowBlur = Math.max(glow || 0, 10);
+      var bg = ctx.createLinearGradient(X(0, -5), Y(0, -5), X(0, 5), Y(0, 5));
+      bg.addColorStop(0, '#ffffff'); bg.addColorStop(0.5, '#bfefff'); bg.addColorStop(1, '#5aa8d8');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.moveTo(X(7, -5), Y(7, -5)); ctx.lineTo(X(L - 14, -4.2), Y(L - 14, -4.2));
+      ctx.lineTo(X(L - 8, -6), Y(L - 8, -6)); ctx.lineTo(X(L + 2, 0), Y(L + 2, 0));
+      ctx.lineTo(X(L - 8, 6), Y(L - 8, 6)); ctx.lineTo(X(L - 14, 4.2), Y(L - 14, 4.2));
+      ctx.lineTo(X(7, 5), Y(7, 5));
+      ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1;
+      ctx.stroke();
+      /* glowing runes down the middle */
+      var pulse = 0.55 + 0.45 * Math.sin(T * 5);
+      ctx.fillStyle = 'rgba(80,200,255,' + pulse + ')';
+      for (k = 12; k < L - 14; k += 7) {
+        ctx.beginPath(); ctx.arc(X(k, 0), Y(k, 0), 1.5, 0, Math.PI * 2); ctx.fill();
+      }
+      /* winged gold guard */
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.moveTo(X(12, -16), Y(12, -16));
+      ctx.quadraticCurveTo(X(3, -15), Y(3, -15), X(5, -6), Y(5, -6));
+      ctx.lineTo(X(5, 6), Y(5, 6));
+      ctx.quadraticCurveTo(X(3, 15), Y(3, 15), X(12, 16), Y(12, 16));
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(X(12, -16), Y(12, -16)); ctx.lineTo(X(16, -12), Y(16, -12));
+      ctx.moveTo(X(12, 16), Y(12, 16)); ctx.lineTo(X(16, 12), Y(16, 12));
+      ctx.stroke();
+      ctx.fillStyle = '#4fc3ff'; ctx.shadowColor = '#4fc3ff'; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.arc(X(5, 0), Y(5, 0), 3, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      /* dark grip with gold wrap, gold pommel */
+      ctx.strokeStyle = '#2a2140'; ctx.lineWidth = 4.6;
+      ctx.beginPath(); ctx.moveTo(X(-10, 0), Y(-10, 0)); ctx.lineTo(X(2, 0), Y(2, 0)); ctx.stroke();
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 1.2;
+      for (k = -8; k <= 0; k += 3) {
+        ctx.beginPath(); ctx.moveTo(X(k, -2.2), Y(k, -2.2)); ctx.lineTo(X(k + 2, 2.2), Y(k + 2, 2.2)); ctx.stroke();
+      }
+      ctx.fillStyle = '#ffd166';
+      ctx.beginPath(); ctx.arc(X(-12, 0), Y(-12, 0), 3.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#4fc3ff';
+      ctx.beginPath(); ctx.arc(X(-12, 0), Y(-12, 0), 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBow(e) {
+      var J = e.J, f = e.faceDraw >= 0 ? 1 : -1;
+      var ax = Math.cos(e.aim) * f, ay = Math.sin(e.aim);
+      var nx = -ay, ny = ax, hx = J.lh.x, hy = J.lh.y;
+      var t1x = hx + nx * 24 - ax * 7, t1y = hy + ny * 24 - ay * 7;
+      var t2x = hx - nx * 24 - ax * 7, t2y = hy - ny * 24 - ay * 7;
+      var drawing = e.act === 'draw';
+      var sx = drawing ? J.rh.x : hx - ax * 8, sy = drawing ? J.rh.y : hy - ay * 8;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.moveTo(t1x, t1y); ctx.quadraticCurveTo(hx + ax * 12, hy + ay * 12, t2x, t2y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(t1x, t1y); ctx.lineTo(sx, sy); ctx.lineTo(t2x, t2y); ctx.stroke();
+      if (drawing) drawArrowShape(sx, sy, ax, ay);
+      ctx.restore();
+    }
+
+    function drawArrowShape(x, y, ux, uy) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#d9b48a'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + ux * 34, y + uy * 34); ctx.stroke();
+      ctx.fillStyle = '#e8eef7';
+      ctx.beginPath();
+      ctx.moveTo(x + ux * 40, y + uy * 40);
+      ctx.lineTo(x + ux * 32 - uy * 4, y + uy * 32 + ux * 4);
+      ctx.lineTo(x + ux * 32 + uy * 4, y + uy * 32 - ux * 4);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x + ux * 4, y + uy * 4); ctx.lineTo(x - ux * 2 - uy * 4, y - uy * 2 + ux * 4);
+      ctx.moveTo(x + ux * 4, y + uy * 4); ctx.lineTo(x - ux * 2 + uy * 4, y - uy * 2 - ux * 4);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawArrows() {
+      for (var i = 0; i < arrows.length; i++) {
+        var a = arrows[i], sp = Math.sqrt(a.vx * a.vx + a.vy * a.vy) || 1;
+        if (a.stuck > 0) ctx.globalAlpha = clamp(a.stuck / 0.4, 0, 1);
+        drawArrowShape(a.x - a.vx / sp * 40, a.y - a.vy / sp * 40, a.vx / sp, a.vy / sp);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    /* a pedestal with the fortress sword on it, behind bars until it's unlocked */
+    function drawCage(cx, gy, open, swordThere) {
+      ctx.save();
+      ctx.shadowColor = '#4e7fff'; ctx.shadowBlur = 8;
+      ctx.fillStyle = '#121a3a'; ctx.strokeStyle = '#4e7fff'; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - 30, gy); ctx.lineTo(cx - 20, gy - 40);
+      ctx.lineTo(cx + 20, gy - 40); ctx.lineTo(cx + 30, gy);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      if (swordThere) {
+        var g2 = 0.5 + 0.5 * Math.sin(T * 2.5), hover = Math.sin(T * 2) * 3;
+        ctx.save();
+        ctx.fillStyle = 'rgba(111,216,255,' + (0.08 + 0.07 * g2) + ')';
+        ctx.beginPath();
+        ctx.moveTo(cx - 26, gy - 40); ctx.lineTo(cx - 10, gy - 180);
+        ctx.lineTo(cx + 10, gy - 180); ctx.lineTo(cx + 26, gy - 40);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+        drawBigSword(cx, gy - 54 + hover, 0, -1, 14 + 12 * g2);
+      }
+      if (!open) {
+        ctx.save();
+        ctx.strokeStyle = metalGrad(gy - 175, gy); ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (var bx = cx - 48; bx <= cx + 48.1; bx += 12) { ctx.moveTo(bx, gy); ctx.lineTo(bx, gy - 170); }
+        ctx.stroke();
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.moveTo(cx - 54, gy - 170); ctx.lineTo(cx + 54, gy - 170);
+        ctx.moveTo(cx - 54, gy - 2); ctx.lineTo(cx + 54, gy - 2); ctx.stroke();
+        /* padlock */
+        ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(cx, gy - 96, 6, Math.PI, 0); ctx.stroke();
+        ctx.fillStyle = '#ffd166';
+        ctx.fillRect(cx - 9, gy - 96, 18, 14);
+        ctx.restore();
+      }
+    }
+
+    /* behind the level: the tavern under its roof */
+    function drawBackdrop() {
+      var L = LEVELS[level];
+      if (!L.tavern) return;
+      var x0 = L.tavern[0], top = L.tavern[1], w = L.tavern[2], gy = L.cols[0][2];
+      ctx.save();
+      ctx.fillStyle = '#17112a'; ctx.strokeStyle = '#c98a4b'; ctx.lineWidth = 2.5;
+      ctx.shadowColor = '#c98a4b'; ctx.shadowBlur = 6;
+      ctx.fillRect(x0, top, w, gy - top); ctx.strokeRect(x0, top, w, gy - top);
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(201,138,75,0.45)'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(x0, top + 70); ctx.lineTo(x0 + w, top + 70); ctx.stroke();
+      var fl = 0.75 + 0.25 * Math.sin(T * 3.1);
+      ctx.fillStyle = 'rgba(255,200,90,' + (0.55 * fl) + ')';
+      ctx.fillRect(x0 + 30, top + 20, 46, 34); ctx.fillRect(x0 + w - 76, top + 20, 46, 34);
+      ctx.fillRect(x0 + 30, top + 110, 46, 40); ctx.fillRect(x0 + w - 76, top + 110, 46, 40);
+      ctx.strokeStyle = '#c98a4b'; ctx.lineWidth = 2;
+      ctx.strokeRect(x0 + 30, top + 20, 46, 34); ctx.strokeRect(x0 + w - 76, top + 20, 46, 34);
+      ctx.strokeRect(x0 + 30, top + 110, 46, 40); ctx.strokeRect(x0 + w - 76, top + 110, 46, 40);
+      /* hanging sign with a mug on it */
+      var sx = x0 + w / 2, sy = top + 32;
+      ctx.beginPath(); ctx.moveTo(sx - 20, top); ctx.lineTo(sx - 20, sy - 14); ctx.moveTo(sx + 20, top); ctx.lineTo(sx + 20, sy - 14); ctx.stroke();
+      ctx.fillStyle = '#2a1c12'; ctx.fillRect(sx - 30, sy - 14, 60, 30); ctx.strokeRect(sx - 30, sy - 14, 60, 30);
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(sx - 8, sy - 7, 13, 16);
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(sx + 6, sy + 1, 5, -Math.PI / 2, Math.PI / 2); ctx.stroke();
+      ctx.restore();
+    }
+
+    /* things that sit in the level: the green stickman, the cage, and the
+       far-off look at the sword in level 16 */
+    function drawScenery() {
+      var L = LEVELS[level];
+      if (cage) drawCage(cage.x, cage.y, cage.open, !bigTaken);
+      if (L.preview) {
+        var vx0 = L.preview[0], vy0 = L.preview[1];
+        drawCage(vx0, vy0, false, true);
+        var spots = [[-150, 1], [150, -1], [-280, 1], [290, -1]];
+        for (var i = 0; i < spots.length; i++) {
+          var gp = copyPose(STANCE), b = Math.sin(T * 5 + i);
+          gp.lt += 0.04 * b; gp.rt += 0.04 * b;
+          var GJ = computeJoints(vx0 + spots[i][0], vy0, gp, spots[i][1], 1);
+          drawFigure(GJ, 1, RED);
+          var fx = GJ.rh.x - GJ.re.x, fy = GJ.rh.y - GJ.re.y, fl = Math.sqrt(fx * fx + fy * fy) || 1;
+          drawSword(GJ.rh.x, GJ.rh.y, fx / fl, fy / fl, 0);
+        }
+      }
+      if (npc && npc.J) drawFigure(npc.J, 1, '#4fe08f');
+    }
+
+    /* the dialogue box along the bottom of the screen */
+    function drawTalkBox() {
+      var W = canvas.width / dpr, H = canvas.height / dpr;
+      var bw = Math.min(720, W - 32), bh = 96, bx = (W - bw) / 2, by = H - bh - 24;
+      ctx.save();
+      ctx.fillStyle = 'rgba(8,12,32,0.92)';
+      ctx.strokeStyle = '#4fe08f'; ctx.lineWidth = 3;
+      ctx.shadowColor = '#4fe08f'; ctx.shadowBlur = 12;
+      ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
+      ctx.shadowBlur = 0;
+      var line = TALK_LINES[talk.i].slice(0, Math.floor(talk.shown));
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(line, bx + 24, by + bh / 2);
+      if (talk.shown >= TALK_LINES[talk.i].length && Math.floor(T * 2.5) % 2 === 0) {
+        ctx.fillStyle = '#4fe08f';
+        ctx.beginPath();
+        ctx.moveTo(bx + bw - 30, by + bh - 26); ctx.lineTo(bx + bw - 16, by + bh - 26); ctx.lineTo(bx + bw - 23, by + bh - 16);
+        ctx.closePath(); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawEnemyBar(x, y, hp, maxv) {
       var w = 56, h = 5;
       ctx.save();
       ctx.fillStyle = 'rgba(10,14,39,0.85)';
       ctx.fillRect(x - w / 2 - 1, y - h / 2 - 1, w + 2, h + 2);
       ctx.fillStyle = RED;
-      ctx.fillRect(x - w / 2, y - h / 2, w * clamp(hp / MAX_HP, 0, 1), h);
+      ctx.fillRect(x - w / 2, y - h / 2, w * clamp(hp / (maxv || MAX_HP), 0, 1), h);
       ctx.restore();
     }
 
     /* a sword whose grip sits at (x, y), pointing along (ux, uy) */
-    function drawSword(x, y, ux, uy, glow) {
+    function drawSword(x, y, ux, uy, glow, big) {
+      if (big) { drawBigSword(x, y, ux, uy, glow); return; }
       /* along = distance up the blade, side = distance across it */
       var px = -uy, py = ux, L = SWORD_LEN;
       function X(a, b) { return x + ux * a + px * b; }
@@ -2014,7 +2422,7 @@
         ctx.closePath(); ctx.fill();
         ctx.restore();
       }
-      drawSword(J.rh.x, J.rh.y, tip.ux, tip.uy, 0);
+      drawSword(J.rh.x, J.rh.y, tip.ux, tip.uy, 0, p.bigSword);
     }
 
     function drawKeyShape(x, y, ang) {
@@ -2039,6 +2447,11 @@
       var e = enemies[i];
       if (e.dead || !e.J) continue;
       drawFigure(e.J, 1, e.flash > 0 ? '#ffffff' : RED);
+      if (e.kind === 'blade') {
+        var fx = e.J.rh.x - e.J.re.x, fy = e.J.rh.y - e.J.re.y, fl = Math.sqrt(fx * fx + fy * fy) || 1;
+        drawSword(e.J.rh.x, e.J.rh.y, fx / fl, fy / fl, 0);
+      }
+      if (e.kind === 'archer') drawBow(e);
       /* the key hangs off his belt, swinging as he moves */
       if (e.key) drawKeyShape(e.J.hip.x - e.faceDraw * 5, e.J.hip.y + 6, Math.sin(T * 7 + e.x * 0.05) * 0.35);
       }
@@ -2098,6 +2511,10 @@
         return;
       }
       if (state === 'won') return;
+      if (talk) {
+        if (!e.repeat && (c === 'Space' || c === 'KeyA')) advanceTalk();
+        return;
+      }
       keys[c] = true;
       if (e.repeat) return;
       if (UP.indexOf(c) >= 0) p.jumpBuf = 0.13;
@@ -2105,6 +2522,16 @@
       if (c === 'KeyL' && adminMode && !p.dead) { keys = {}; skipLevel(); }
     });
     document.addEventListener('keyup', function (e) { keys[e.code] = false; });
+    /* left click or a tap moves the talk along */
+    function talkPointer(e) {
+      if (state !== 'play' || !talk) return;
+      if (e.target && (e.target.tagName === 'BUTTON' || e.target.tagName === 'A')) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      if (e.cancelable) e.preventDefault();
+      advanceTalk();
+    }
+    document.addEventListener('mousedown', talkPointer);
+    document.addEventListener('touchstart', talkPointer, { passive: false });
     window.addEventListener('blur', function () { keys = {}; });
     window.addEventListener('resize', resize);
     /* a hidden tab pauses; coming back doesn't fast-forward */
