@@ -1455,7 +1455,7 @@
       if (talk.cut) cam.x = clamp(cx - vw / 2, 0, WORLD_W - vw);
       else if (wasCut) cam.x = cameraTarget();
     }
-    /* after the fortress talk he can be talked to again: an "A" bubble */
+    /* after the fortress talk he can be talked to again: a "T" bubble */
     function bubbleShown() {
       return !!(npc && npc.J && talkDone && !talk && secretOpen && !p.dead && LEVELS[level].fortress);
     }
@@ -2470,7 +2470,7 @@
         ctx.fillStyle = '#0a0e27';
         ctx.font = 'bold 20px sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('A', b.x + b.w / 2, b.y + b.h / 2 + 1);
+        ctx.fillText('T', b.x + b.w / 2, b.y + b.h / 2 + 1);
         ctx.restore();
       }
     }
@@ -2660,10 +2660,10 @@
       }
       if (state === 'won') return;
       if (talk) {
-        if (!e.repeat && (c === 'Space' || c === 'KeyA')) advanceTalk();
+        if (!e.repeat && (c === 'Space' || c === 'KeyA' || c === 'KeyT')) advanceTalk();
         return;
       }
-      if (c === 'KeyA' && !e.repeat && bubbleShown() && Math.abs(p.x - npc.x) < 200 && Math.abs(p.y - npc.y) < 40) {
+      if (c === 'KeyT' && !e.repeat && bubbleShown() && Math.abs(p.x - npc.x) < 200 && Math.abs(p.y - npc.y) < 40) {
         talkAgain();
         return;
       }
@@ -2688,7 +2688,7 @@
       if (e.target && (e.target.tagName === 'BUTTON' || e.target.tagName === 'A')) return;
       if (e.button !== undefined && e.button !== 0) return;
       if (!talk) {
-        /* tapping the "A" bubble over the green stickman */
+        /* tapping the "T" bubble over the green stickman */
         if (!bubbleShown()) return;
         var pt = e.touches && e.touches[0] ? e.touches[0] : e;
         var wx = pt.clientX / scale + cam.x, wy = pt.clientY / scale, b = bubbleBox();
