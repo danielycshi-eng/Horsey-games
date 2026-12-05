@@ -724,7 +724,7 @@
       /* dying puts your health back to what it was when the level began */
       p.hp = levelHp; p.gold = levelGold;
       hud.loseFrom = p.hp; hud.loseT = 0; hud.gainT = 0;
-      hud.frameExtra = p.gold ? GOLD_PX : 0; hud.breakT = 0; hud.shards = [];
+      hud.frameExtra = p.gold ? GOLD_PX : 0; hud.breakT = 0; hud.shards = []; hud.regrow = p.gold ? 0 : 1;
       if (apple) apple.eaten = false;
       if (goldApple) goldApple.eaten = false;
       resetEnemy();
@@ -814,7 +814,7 @@
        (it goes 1s after the last hit), gainFrom..hp is a heal fading
        white -> green, flash is the red screen flash */
     var hud = { loseFrom: MAX_HP, loseT: 0, gainFrom: 0, gainT: 0, flash: 0, stamFrom: 100, stamT: 0, tired: 0,
-                frameExtra: 0, breakT: 0, shards: [] };
+                frameExtra: 0, breakT: 0, shards: [], regrow: 1 };
 
     function loseHp(n) {
       hud.loseFrom = Math.max(hud.loseFrom, p.hp);
@@ -1263,6 +1263,9 @@
       /* the frame: broken open, then stretching out (gold), or growing back */
       if (hud.breakT > 0) hud.breakT -= dt;
       else hud.frameExtra = approach(hud.frameExtra, p.gold ? GOLD_PX : 0, (p.gold ? 150 : 110) * dt);
+      /* once the gold has gone, the broken metal grows back shut */
+      if (p.gold) hud.regrow = 0;
+      else if (hud.regrow < 1 && hud.frameExtra <= 0) hud.regrow = Math.min(1, hud.regrow + dt / 0.6);
       for (i = hud.shards.length - 1; i >= 0; i--) {
         var sh = hud.shards[i];
         sh.life -= dt; sh.vy += 900 * dt; sh.x += sh.vx * dt; sh.y += sh.vy * dt; sh.a += sh.va * dt;
@@ -1839,8 +1842,10 @@
     /* slanted (parallelogram) health bar in a curled metal frame */
     var HP_X = 34, HP_Y = 14;
     function drawHpBar(x, y, hp) {
+      /* the metal frame never stretches: with the golden apple it's snapped
+         open at the right and the gold sticks out past it, unframed */
       var base = 240, h = 22, s = 12, ext = hud.frameExtra, w = base + ext;
-      var broken = p.gold && (hud.breakT > 0 || ext < GOLD_PX - 0.5);
+      var broken = p.gold || hud.regrow < 1;
       /* where health value v ends along the bar (100 = the normal right end) */
       function X(v) { return x + (base + s) * v / MAX_HP; }
       function shape(x0, y0, ww, hh, sk) {
@@ -1884,22 +1889,31 @@
       ctx.lineWidth = 4;
       if (broken) {
         /* snapped open at the right: top and bottom rails end in jagged stubs */
-        var tx0 = x - 2 + s, bx0 = x - 2, tr = x + s + w + 2, br = x + w + 2;
+        var tx0 = x - 2 + s, bx0 = x - 2, tr = x + s + base + 2, br = x + base + 2;
         ctx.beginPath();
         ctx.moveTo(tr, y - 2); ctx.lineTo(tx0, y - 2); ctx.lineTo(bx0, y + h + 2); ctx.lineTo(br, y + h + 2);
         ctx.stroke();
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(tr, y - 2); ctx.lineTo(tr + 4, y + 2); ctx.lineTo(tr + 1, y + 4);
-        ctx.moveTo(br, y + h + 2); ctx.lineTo(br + 5, y + h - 2); ctx.lineTo(br + 2, y + h - 4);
-        ctx.stroke();
+        var k = p.gold ? 0 : hud.regrow;
+        if (k > 0) {
+          /* growing back: the right edge grows in from both ends until it closes */
+          var mx1 = tr + (br - tr) * k / 2, my1 = (y - 2) + (h + 4) * k / 2;
+          var mx2 = br + (tr - br) * k / 2, my2 = (y + h + 2) - (h + 4) * k / 2;
+          ctx.beginPath(); ctx.moveTo(tr, y - 2); ctx.lineTo(mx1, my1);
+          ctx.moveTo(br, y + h + 2); ctx.lineTo(mx2, my2); ctx.stroke();
+        } else {
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(tr, y - 2); ctx.lineTo(tr + 4, y + 2); ctx.lineTo(tr + 1, y + 4);
+          ctx.moveTo(br, y + h + 2); ctx.lineTo(br + 5, y + h - 2); ctx.lineTo(br + 2, y + h - 4);
+          ctx.stroke();
+        }
       } else {
-        shape(x - 2, y - 2, w + 4, h + 4, s);
+        shape(x - 2, y - 2, base + 4, h + 4, s);
         ctx.stroke();
       }
       ctx.lineWidth = 3;
       metalCurl(x - 2, y + h + 2, 11, 0, -1);          /* bottom-left, curls up and back */
-      if (!broken) metalCurl(x + s + w + 2, y - 2, 11, Math.PI, -1); /* top-right, curls down and out */
+      if (!broken) metalCurl(x + s + base + 2, y - 2, 11, Math.PI, -1); /* top-right, curls down and out */
       ctx.lineWidth = 2.5;
       metalCurl(x + s + 18, y - 2, 6, Math.PI / 2, 1);  /* little top flourish */
       metalCurl(x + base - 22, y + h + 2, 6, -Math.PI / 2, 1);
@@ -1915,7 +1929,7 @@
         ctx.restore();
       }
       /* number: narrow, slanted, blue fire with a flickering glow */
-      var tx = x + W / 2, ty = y + h / 2 + 1, txt = String(Math.ceil(hp));
+      var tx = x + (base + s) / 2, ty = y + h / 2 + 1, txt = String(Math.ceil(hp));
       ctx.font = 'italic 900 19px Impact, "Arial Narrow", "Haettenschweiler", sans-serif';
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineWidth = 3.5; ctx.strokeStyle = '#06112e';
