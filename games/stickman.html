@@ -2660,7 +2660,7 @@
       }
       if (state === 'won') return;
       if (talk) {
-        if (!e.repeat && (c === 'Space' || c === 'KeyA' || c === 'KeyT')) advanceTalk();
+        if (!e.repeat && (c === 'Space' || c === 'KeyT')) advanceTalk();
         return;
       }
       if (c === 'KeyT' && !e.repeat && bubbleShown() && Math.abs(p.x - npc.x) < 200 && Math.abs(p.y - npc.y) < 40) {
