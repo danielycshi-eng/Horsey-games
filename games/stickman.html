@@ -273,7 +273,7 @@
          arena, get the key from the sword guy past the right tower, open the
          cage under the tavern, take the sword, and get back out through the
          door above where you started. */
-      { w: 4400, goal: [250, 240], needs: 'bigsword', cage: [2380, 620], apple: [2380, 380], tavern: [2190, 380, 380],
+      { w: 4400, goal: [250, 240], needs: 'bigsword', fortress: true, secret: [4340, 620], cage: [2380, 620], apple: [2380, 380], tavern: [2190, 380, 380],
         cols: [[0, 4400, 620], [360, 160, 240], [3800, 160, 250]],
         plats: [[200, 160, 240], [150, 100, 495], [0, 100, 370], [560, 110, 500], [690, 100, 375],
                 [1450, 140, 480], [1700, 160, 300], [2000, 140, 500], [2180, 400, 380],
@@ -344,6 +344,9 @@
       bigTaken = false;
       npc = L.npc ? { x: L.npc[0], y: L.npc[1], face: -1, pose: null, J: null } : null;
       talk = null; talkDone = false; arrows = [];
+      if (npc) npc.lines = TALK_LINES;
+      secretOpen = false; fortDeaths = 0; sniper = null; snipes = [];
+      secretDoor = L.secret ? { x: L.secret[0] - 22, y: L.secret[1] - 84, w: 44, h: 84 } : null;
     }
 
     /* ---------------- helpers ---------------- */
@@ -640,6 +643,7 @@
 
     /* ---------------- death: he breaks apart ---------------- */
     function die() {
+      if (LEVELS[level].fortress && !p.dead) fortDeaths++;
       /* a spike or the pit takes everything that's left: the whole bar goes white */
       if (p.hp > 0) loseHp(p.hp);
       p.dead = true; p.deadT = 0;
@@ -755,6 +759,11 @@
       if (apple) apple.eaten = false;
       if (goldApple) goldApple.eaten = false;
       resetEnemy();
+      /* second time you die in the fortress, the green stickman is waiting
+         under the door platform (where the tower archer can't reach) */
+      if (LEVELS[level].fortress && fortDeaths >= 2 && !npc) {
+        npc = { x: 290, y: LEVELS[level].cols[0][2], face: -1, pose: null, J: null, lines: FORT_LINES };
+      }
       pieces = [];   // no body left behind
       cam.look = p.face * LOOK;
       cam.x = cameraTarget();
@@ -826,6 +835,7 @@
     }
 
     function touchingGoal() {
+      if (secretOpen && secretDoor && overlaps(p.x, p.y, secretDoor)) return true;
       return doorOpen() && overlaps(p.x, p.y, goal);
     }
 
@@ -835,6 +845,11 @@
     var BIG_LEN = 60, BIG_DMG = 15, BIG_CRIT = 25, FORT_ROOM = 16;
     var cage = null, bigTaken = false, arrows = [], ARROW_DMG = 10, ARCHER_HP = 150;
     var npc = null, talk = null, talkDone = false;
+    /* fortress: after 2 deaths the green stickman turns up and a secret
+       exit opens at the far end. Kill everyone and the sniper comes out. */
+    var fortDeaths = 0, secretOpen = false, secretDoor = null, sniper = null, snipes = [];
+    var FORT_LINES = ['Too hard? I thought.', 'I tried too, years ago. Barely made it out.',
+                      'We need to find some other way.', "Let's find a secret way in, shall we?"];
     var TALK_LINES = ['Wow! What are you doing here?', 'Enemy base is up ahead!',
                       'But they do have a good sword...', "But it's guarded heavily.",
                       'You will have to fight for it!'];
@@ -945,7 +960,7 @@
     function resetEnemy() {
       var L = LEVELS[level], i;
       keyItem = null; p.hasKey = false; booms = [];
-      enemies = [];
+      enemies = []; sniper = null; snipes = [];
       if (L.enemy) enemies.push(makeEnemy(L.enemy[0], L.enemy[1], false, true));
       if (L.crew) for (i = 0; i < L.crew.length; i++) enemies.push(makeEnemy(L.crew[i][0], L.crew[i][1], true, false));
       if (L.blades) for (i = 0; i < L.blades.length; i++)
@@ -1083,7 +1098,7 @@
     function updateEnemy(e, dt) {
       if (!e || e.dead) return;
       var dx = p.x - e.x, dist = Math.abs(dx), above = e.y - p.y;
-      var alive = !p.dead;
+      var alive = !p.dead && !talk;   /* nobody attacks while the green guy talks */
       var sw = p.swingT > 0 ? 1 - p.swingT / SWING_T : -1;
       e.flash = Math.max(0, e.flash - dt);
       if (e.jumpCool > 0) e.jumpCool -= dt;
@@ -1350,21 +1365,105 @@
       }
     }
 
+    /* ---- the fortress sniper ----
+       Beat everyone and he walks out of the tavern. He can't be hurt, and
+       his arrows fly through platforms, chase you, and kill in one hit. */
+    function updateSniper(dt) {
+      var L = LEVELS[level], i;
+      if (!L.fortress) return;
+      if (!sniper) {
+        if (!enemies.length) return;
+        for (i = 0; i < enemies.length; i++) if (!enemies[i].dead) return;
+        var tx = L.tavern ? L.tavern[0] + L.tavern[2] / 2 - 90 : WORLD_W / 2;
+        sniper = { x: tx, y: L.cols[0][2], face: 1, faceDraw: 1, aim: 0, act: 'draw', actT: 0,
+                   pose: null, J: null, t: 0, shootT: 1.0 };
+        burst(tx, sniper.y - 50, 18, ['#ff1f4b', '#ffffff'], 300);
+      }
+      var sn = sniper;
+      sn.t += dt;
+      sn.face = p.x >= sn.x ? 1 : -1;
+      sn.faceDraw += (sn.face - sn.faceDraw) * (1 - Math.exp(-18 * dt));
+      sn.aim = Math.atan2(p.y - 55 - (sn.y - 70), Math.abs(p.x - sn.x));
+      sn.shootT -= dt;
+      sn.actT = clamp(0.6 - sn.shootT, 0, 0.6);
+      if (sn.shootT <= 0 && !p.dead) {
+        var hx = sn.J ? sn.J.lh.x : sn.x, hy = sn.J ? sn.J.lh.y : sn.y - 70;
+        var ax = Math.cos(sn.aim) * sn.face, ay = Math.sin(sn.aim);
+        snipes.push({ x: hx, y: hy, vx: ax * 700, vy: ay * 700, life: 6, trail: [] });
+        sn.shootT = 1.1;
+      }
+      var tgt = archerPose(sn);
+      if (!sn.pose) sn.pose = copyPose(tgt);
+      for (var k in tgt) if (tgt.hasOwnProperty(k)) sn.pose[k] += (tgt[k] - sn.pose[k]) * (1 - Math.exp(-16 * dt));
+      sn.J = computeJoints(sn.x, sn.y, sn.pose, sn.faceDraw, 1);
+      for (i = snipes.length - 1; i >= 0; i--) {
+        var a = snipes[i];
+        a.life -= dt;
+        /* homing: turns hard toward you and speeds up */
+        var dx = p.x - a.x, dy = (p.y - 55) - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+        var sp = Math.min(1500, Math.sqrt(a.vx * a.vx + a.vy * a.vy) + 600 * dt);
+        var turn = 1 - Math.exp(-7 * dt);
+        a.vx += (dx / d * sp - a.vx) * turn; a.vy += (dy / d * sp - a.vy) * turn;
+        a.trail.push({ x: a.x, y: a.y }); if (a.trail.length > 8) a.trail.shift();
+        a.x += a.vx * dt; a.y += a.vy * dt;
+        if (!p.dead && a.x > p.x - PW / 2 - 4 && a.x < p.x + PW / 2 + 4 && a.y > p.y - PH && a.y < p.y) {
+          burst(a.x, a.y, 14, ['#ff1f4b', '#ffffff'], 320);
+          snipes.splice(i, 1);
+          die();   /* one hit */
+          continue;
+        }
+        if (a.life <= 0) snipes.splice(i, 1);
+      }
+    }
+
+    function drawSniper() {
+      var i;
+      for (i = 0; i < snipes.length; i++) {
+        var a = snipes[i], sp = Math.sqrt(a.vx * a.vx + a.vy * a.vy) || 1;
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,31,75,0.5)'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+        if (a.trail.length > 1) {
+          ctx.beginPath(); ctx.moveTo(a.trail[0].x, a.trail[0].y);
+          for (var j = 1; j < a.trail.length; j++) ctx.lineTo(a.trail[j].x, a.trail[j].y);
+          ctx.lineTo(a.x, a.y); ctx.stroke();
+        }
+        ctx.shadowColor = '#ff1f4b'; ctx.shadowBlur = 12;
+        drawArrowShape(a.x - a.vx / sp * 40, a.y - a.vy / sp * 40, a.vx / sp, a.vy / sp);
+        ctx.restore();
+      }
+      if (sniper && sniper.J) {
+        ctx.save();
+        ctx.globalAlpha = clamp(sniper.t / 0.6, 0, 1);
+        drawFigure(sniper.J, ctx.globalAlpha, '#a3001f');
+        sniper.act = 'draw';
+        drawBow(sniper);
+        ctx.restore();
+      }
+    }
+
     /* ---- the green stickman's talk ---- */
-    function startTalk() {
-      talk = { i: 0, shown: 0, cut: false };
+    function startTalk(lines) {
+      talk = { i: 0, shown: 0, cut: false, lines: lines || TALK_LINES };
       keys = {}; p.jumpBuf = 0; p.dashBuf = 0; p.swingBuf = 0;
     }
     function advanceTalk() {
       if (!talk) return;
-      var line = TALK_LINES[talk.i];
+      var line = talk.lines[talk.i];
       if (talk.shown < line.length) { talk.shown = line.length; return; }
       talk.i++; talk.shown = 0;
-      if (talk.i >= TALK_LINES.length) { talk = null; talkDone = true; cam.x = cameraTarget(); return; }
+      var L = LEVELS[level];
+      if (talk.i >= talk.lines.length) {
+        talk = null; talkDone = true; cam.x = cameraTarget();
+        /* "...a secret way in": another exit appears at the far end */
+        if (L.fortress && secretDoor) {
+          secretOpen = true;
+          burst(secretDoor.x + 22, secretDoor.y + 40, 24, ['#7bffb2', '#ffffff'], 360);
+        }
+        return;
+      }
       /* "But they do have a good sword..." cuts the camera to it */
       var wasCut = talk.cut;
-      talk.cut = talk.i === 2 || talk.i === 3;
-      var L = LEVELS[level];
+      talk.cut = !!L.preview && (talk.i === 2 || talk.i === 3);
       if (talk.cut && !wasCut && L.preview) cam.x = clamp(L.preview[0] - vw / 2, 0, WORLD_W - vw);
       if (!talk.cut && wasCut) cam.x = cameraTarget();
     }
@@ -1510,6 +1609,7 @@
 
       crewThink();
       updateArrows(dt);
+      updateSniper(dt);
 
       /* the cage under the tavern: the key opens it, then the sword is yours */
       if (cage && !p.dead && Math.abs(p.x - cage.x) < 60 && p.y > cage.y - 30 && p.y <= cage.y + 2) {
@@ -1525,9 +1625,9 @@
       }
 
       /* walking up to the green stickman starts the talk */
-      if (npc && !talkDone && !talk && !p.dead && p.x > npc.x - 240) startTalk();
+      if (npc && !talkDone && !talk && !p.dead && p.x > npc.x - 240) startTalk(npc.lines);
       if (talk) {
-        var tl = TALK_LINES[talk.i];
+        var tl = talk.lines[talk.i];
         if (talk.shown < tl.length) talk.shown = Math.min(tl.length, talk.shown + 45 * dt);
       }
       if (npc) {
@@ -1801,28 +1901,8 @@
       }
 
       /* the exit door (red with a padlock while it's locked) */
-      if (goal) {
-        var open = doorOpen();
-        var dc = open ? '123,255,178' : '255,78,106';
-        var pulse = 0.6 + 0.4 * Math.sin(T * 3);
-        ctx.shadowColor = 'rgb(' + dc + ')'; ctx.shadowBlur = open ? 14 + 8 * pulse : 8;
-        ctx.fillStyle = 'rgba(' + dc + ',' + (open ? 0.10 + 0.08 * pulse : 0.08) + ')';
-        ctx.strokeStyle = 'rgb(' + dc + ')'; ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(goal.x, goal.y + goal.h);
-        ctx.lineTo(goal.x, goal.y + 22);
-        ctx.arc(goal.x + goal.w / 2, goal.y + 22, goal.w / 2, Math.PI, 0);
-        ctx.lineTo(goal.x + goal.w, goal.y + goal.h);
-        ctx.fill(); ctx.stroke();
-        if (!open) {
-          var lx = goal.x + goal.w / 2, ly = goal.y + 46;
-          ctx.shadowBlur = 0;
-          ctx.lineWidth = 2.5;
-          ctx.beginPath(); ctx.arc(lx, ly - 6, 6, Math.PI, 0); ctx.stroke();
-          ctx.fillStyle = 'rgb(' + dc + ')';
-          ctx.fillRect(lx - 9, ly - 6, 18, 14);
-        }
-      }
+      if (goal) drawDoor(goal, doorOpen());
+      if (secretOpen && secretDoor) drawDoor(secretDoor, true);
 
       /* the pedestal, and the sword glowing on it until you take it */
       if (pedestal) {
@@ -1844,6 +1924,30 @@
         }
       }
 
+      ctx.restore();
+    }
+
+    function drawDoor(goal, open) {
+      ctx.save();
+      var dc = open ? '123,255,178' : '255,78,106';
+      var pulse = 0.6 + 0.4 * Math.sin(T * 3);
+      ctx.shadowColor = 'rgb(' + dc + ')'; ctx.shadowBlur = open ? 14 + 8 * pulse : 8;
+      ctx.fillStyle = 'rgba(' + dc + ',' + (open ? 0.10 + 0.08 * pulse : 0.08) + ')';
+      ctx.strokeStyle = 'rgb(' + dc + ')'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(goal.x, goal.y + goal.h);
+      ctx.lineTo(goal.x, goal.y + 22);
+      ctx.arc(goal.x + goal.w / 2, goal.y + 22, goal.w / 2, Math.PI, 0);
+      ctx.lineTo(goal.x + goal.w, goal.y + goal.h);
+      ctx.fill(); ctx.stroke();
+      if (!open) {
+        var lx = goal.x + goal.w / 2, ly = goal.y + 46;
+        ctx.shadowBlur = 0;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(lx, ly - 6, 6, Math.PI, 0); ctx.stroke();
+        ctx.fillStyle = 'rgb(' + dc + ')';
+        ctx.fillRect(lx - 9, ly - 6, 18, 14);
+      }
       ctx.restore();
     }
 
@@ -1886,6 +1990,7 @@
       drawPieces();
       drawEnemy();
       drawArrows();
+      drawSniper();
       drawKey();
       drawApple();
       if (joints && !p.dead) {
@@ -2337,12 +2442,12 @@
       ctx.shadowColor = '#4fe08f'; ctx.shadowBlur = 12;
       ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
       ctx.shadowBlur = 0;
-      var line = TALK_LINES[talk.i].slice(0, Math.floor(talk.shown));
+      var line = talk.lines[talk.i].slice(0, Math.floor(talk.shown));
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 24px sans-serif';
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
       ctx.fillText(line, bx + 24, by + bh / 2);
-      if (talk.shown >= TALK_LINES[talk.i].length && Math.floor(T * 2.5) % 2 === 0) {
+      if (talk.shown >= talk.lines[talk.i].length && Math.floor(T * 2.5) % 2 === 0) {
         ctx.fillStyle = '#4fe08f';
         ctx.beginPath();
         ctx.moveTo(bx + bw - 30, by + bh - 26); ctx.lineTo(bx + bw - 16, by + bh - 26); ctx.lineTo(bx + bw - 23, by + bh - 16);
@@ -2519,7 +2624,15 @@
       if (e.repeat) return;
       if (UP.indexOf(c) >= 0) p.jumpBuf = 0.13;
       if (c === 'KeyI') p.swingBuf = 0.12;
-      if (c === 'KeyL' && adminMode && !p.dead) { keys = {}; skipLevel(); }
+      if (c === 'KeyL' && adminMode && !p.dead) {
+        keys = {};
+        var anyAlive = false;
+        for (var ei = 0; ei < enemies.length; ei++) if (!enemies[ei].dead) anyAlive = true;
+        /* fortress: L kills everyone (so you can see what happens) */
+        if (LEVELS[level].fortress && anyAlive) {
+          for (ei = 0; ei < enemies.length; ei++) if (!enemies[ei].dead) killEnemy(enemies[ei]);
+        } else skipLevel();
+      }
     });
     document.addEventListener('keyup', function (e) { keys[e.code] = false; });
     /* left click or a tap moves the talk along */
