@@ -848,6 +848,7 @@
     /* fortress: after 2 deaths the green stickman turns up and a secret
        exit opens at the far end. Kill everyone and the sniper comes out. */
     var fortDeaths = 0, secretOpen = false, secretDoor = null, sniper = null, snipes = [];
+    var AGAIN_LINES = ['Get to the other side of the base', 'I have a plan'];
     var FORT_LINES = ['Too hard? I thought.', 'I tried too, years ago. Barely made it out.',
                       'We need to find some other way.', "Let's find a secret way in, shall we?"];
     var TALK_LINES = ['Wow! What are you doing here?', 'Enemy base is up ahead!',
@@ -1442,9 +1443,27 @@
     }
 
     /* ---- the green stickman's talk ---- */
-    function startTalk(lines) {
-      talk = { i: 0, shown: 0, cut: false, lines: lines || TALK_LINES };
+    /* cuts: line number -> world x the camera cuts to while that line shows */
+    function startTalk(lines, cuts) {
+      talk = { i: 0, shown: 0, cut: false, lines: lines || TALK_LINES, cuts: cuts || {} };
       keys = {}; p.jumpBuf = 0; p.dashBuf = 0; p.swingBuf = 0;
+      talkCamera();
+    }
+    function talkCamera() {
+      var wasCut = talk.cut, cx = talk.cuts[talk.i];
+      talk.cut = cx !== undefined;
+      if (talk.cut) cam.x = clamp(cx - vw / 2, 0, WORLD_W - vw);
+      else if (wasCut) cam.x = cameraTarget();
+    }
+    /* after the fortress talk he can be talked to again: an "A" bubble */
+    function bubbleShown() {
+      return !!(npc && npc.J && talkDone && !talk && secretOpen && !p.dead && LEVELS[level].fortress);
+    }
+    function bubbleBox() {
+      return { x: npc.J.head.x - 18, y: npc.J.head.y - 64 + Math.sin(T * 3) * 3, w: 36, h: 32 };
+    }
+    function talkAgain() {
+      startTalk(AGAIN_LINES, { 0: secretDoor.x + 22 });
     }
     function advanceTalk() {
       if (!talk) return;
@@ -1453,19 +1472,16 @@
       talk.i++; talk.shown = 0;
       var L = LEVELS[level];
       if (talk.i >= talk.lines.length) {
+        var wasAgain = talk.lines === AGAIN_LINES;
         talk = null; talkDone = true; cam.x = cameraTarget();
         /* "...a secret way in": another exit appears at the far end */
-        if (L.fortress && secretDoor) {
+        if (L.fortress && secretDoor && !wasAgain) {
           secretOpen = true;
           burst(secretDoor.x + 22, secretDoor.y + 40, 24, ['#7bffb2', '#ffffff'], 360);
         }
         return;
       }
-      /* "But they do have a good sword..." cuts the camera to it */
-      var wasCut = talk.cut;
-      talk.cut = !!L.preview && (talk.i === 2 || talk.i === 3);
-      if (talk.cut && !wasCut && L.preview) cam.x = clamp(L.preview[0] - vw / 2, 0, WORLD_W - vw);
-      if (!talk.cut && wasCut) cam.x = cameraTarget();
+      talkCamera();
     }
 
     function killEnemy(e) {
@@ -1625,7 +1641,10 @@
       }
 
       /* walking up to the green stickman starts the talk */
-      if (npc && !talkDone && !talk && !p.dead && p.x > npc.x - 240) startTalk(npc.lines);
+      if (npc && !talkDone && !talk && !p.dead && p.x > npc.x - 240) {
+        var PV = LEVELS[level].preview;
+        startTalk(npc.lines, PV ? { 2: PV[0], 3: PV[0] } : {});
+      }
       if (talk) {
         var tl = talk.lines[talk.i];
         if (talk.shown < tl.length) talk.shown = Math.min(tl.length, talk.shown + 45 * dt);
@@ -2430,6 +2449,30 @@
         }
       }
       if (npc && npc.J) drawFigure(npc.J, 1, '#4fe08f');
+      if (bubbleShown()) {
+        var b = bubbleBox();
+        ctx.save();
+        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#4fe08f'; ctx.lineWidth = 2.5;
+        ctx.shadowColor = '#4fe08f'; ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.moveTo(b.x + 8, b.y); ctx.lineTo(b.x + b.w - 8, b.y);
+        ctx.quadraticCurveTo(b.x + b.w, b.y, b.x + b.w, b.y + 8);
+        ctx.lineTo(b.x + b.w, b.y + b.h - 8);
+        ctx.quadraticCurveTo(b.x + b.w, b.y + b.h, b.x + b.w - 8, b.y + b.h);
+        ctx.lineTo(b.x + b.w / 2 + 6, b.y + b.h); ctx.lineTo(b.x + b.w / 2, b.y + b.h + 9);
+        ctx.lineTo(b.x + b.w / 2 - 6, b.y + b.h);
+        ctx.lineTo(b.x + 8, b.y + b.h);
+        ctx.quadraticCurveTo(b.x, b.y + b.h, b.x, b.y + b.h - 8);
+        ctx.lineTo(b.x, b.y + 8);
+        ctx.quadraticCurveTo(b.x, b.y, b.x + 8, b.y);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#0a0e27';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('A', b.x + b.w / 2, b.y + b.h / 2 + 1);
+        ctx.restore();
+      }
     }
 
     /* the dialogue box along the bottom of the screen */
@@ -2620,6 +2663,10 @@
         if (!e.repeat && (c === 'Space' || c === 'KeyA')) advanceTalk();
         return;
       }
+      if (c === 'KeyA' && !e.repeat && bubbleShown() && Math.abs(p.x - npc.x) < 200 && Math.abs(p.y - npc.y) < 40) {
+        talkAgain();
+        return;
+      }
       keys[c] = true;
       if (e.repeat) return;
       if (UP.indexOf(c) >= 0) p.jumpBuf = 0.13;
@@ -2637,9 +2684,19 @@
     document.addEventListener('keyup', function (e) { keys[e.code] = false; });
     /* left click or a tap moves the talk along */
     function talkPointer(e) {
-      if (state !== 'play' || !talk) return;
+      if (state !== 'play') return;
       if (e.target && (e.target.tagName === 'BUTTON' || e.target.tagName === 'A')) return;
       if (e.button !== undefined && e.button !== 0) return;
+      if (!talk) {
+        /* tapping the "A" bubble over the green stickman */
+        if (!bubbleShown()) return;
+        var pt = e.touches && e.touches[0] ? e.touches[0] : e;
+        var wx = pt.clientX / scale + cam.x, wy = pt.clientY / scale, b = bubbleBox();
+        if (wx < b.x - 10 || wx > b.x + b.w + 10 || wy < b.y - 10 || wy > b.y + b.h + 10) return;
+        if (e.cancelable) e.preventDefault();
+        talkAgain();
+        return;
+      }
       if (e.cancelable) e.preventDefault();
       advanceTalk();
     }
