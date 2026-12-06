@@ -407,7 +407,9 @@
 
       /* levels 25-28: back outside (blue, open sky - no ceiling, no ceiling
          spikes). Harder platforming with spikes, moving platforms, counters
-         and ball puzzles. R puts the ball (and the counters) back if it ends
+         and ball puzzles. Every moving-platform stretch is at least ~900
+         across, and no pillar can be skipped: jump + double jump + dash only
+         carries ~650 (measured), so the dash can't jump past them. R puts the ball (and the counters) back if it ends
          up somewhere useless, so nothing can softlock. Walls next to the
          counters are 320 tall: a double jump only reaches 280. */
 
@@ -415,35 +417,35 @@
          platform, then push the ball off the ledge onto the low 2-counter
          (it rolls to the wall), jump down after it and ride up. Then a
          double jump to a tiny pillar, a dash gap and a spike run. */
-      { w: 4650, goal: [4520, 620],
-        cols: [[0, 360, 620], [720, 70, 560], [1160, 260, 620], [2120, 500, 620], [2800, 300, 300],
-               [3100, 90, 620], [3560, 60, 600], [4180, 470, 620]],
-        spikes: [[1300, 620], [4300, 620], [4440, 620]],
-        movers: [[1520, 2020, 600, 100, 2.6]],
-        counters: [[2620, 180, 700, 300, 2]],
-        ball: [2300, 620] },
+      { w: 4900, goal: [4770, 620],
+        cols: [[0, 360, 620], [720, 70, 560], [1160, 260, 620], [2370, 500, 620], [3050, 300, 300],
+               [3350, 90, 620], [3810, 60, 600], [4430, 470, 620]],
+        spikes: [[1300, 620], [4550, 620], [4690, 620]],
+        movers: [[1520, 2270, 600, 100, 2.9]],
+        counters: [[2870, 180, 700, 300, 2]],
+        ball: [2550, 620] },
 
       /* level 26: three moving platforms at alternating heights, then the
          1-counter up to the shelf; push the ball off the shelf's far end onto
          the low 2-counter, drop after it and ride up. A spike, a double jump
          to a pillar and a dash gap to the door. */
-      { w: 5300, goal: [5140, 620],
-        cols: [[0, 300, 620], [2180, 300, 620], [2620, 400, 320], [3220, 300, 300], [3520, 300, 620],
-               [4200, 80, 620], [4840, 460, 620]],
-        spikes: [[3640, 620]],
-        movers: [[380, 880, 600, 100, 2.4], [980, 1480, 560, 100, 2.4], [1580, 2080, 600, 100, 2.4]],
-        counters: [[2480, 140, 620, 320, 1], [3020, 200, 700, 300, 2]],
-        ball: [2900, 320] },
+      { w: 5900, goal: [5740, 620],
+        cols: [[0, 300, 620], [2780, 300, 620], [3220, 400, 320], [3820, 300, 300], [4120, 300, 620],
+               [4800, 80, 620], [5440, 460, 620]],
+        spikes: [[4240, 620]],
+        movers: [[380, 1080, 600, 100, 2.8], [1180, 1880, 560, 100, 2.8], [1980, 2680, 600, 100, 2.8]],
+        counters: [[3080, 140, 620, 320, 1], [3620, 200, 700, 300, 2]],
+        ball: [3500, 320] },
 
       /* level 27: harder. A tiny pillar, a landing with spikes on both edges,
          then roll the ball onto the 2-counter: with you on it too it rises
          halfway (460), and from there a jump reaches the wall top (300). Two
          fast moving platforms, a dash gap, a double jump. */
-      { w: 5500, goal: [5370, 620],
+      { w: 5900, goal: [5770, 620],
         cols: [[0, 320, 620], [650, 60, 620], [1060, 260, 560], [1690, 480, 620], [2370, 300, 300],
-               [3970, 100, 620], [4630, 70, 600], [5070, 430, 620]],
+               [4370, 100, 620], [5030, 70, 600], [5470, 430, 620]],
         spikes: [[1077, 560], [1303, 560]],
-        movers: [[2770, 3270, 600, 100, 2.2], [3370, 3870, 560, 90, 2.2]],
+        movers: [[2770, 3470, 600, 100, 2.6], [3570, 4270, 560, 90, 2.6]],
         counters: [[2170, 200, 620, 460, 2]],
         ball: [1800, 620] },
 
@@ -452,13 +454,13 @@
          (the ball rolls over them, you have to jump them) and off the end
          onto the low 2-counter; jump down after it and ride up. Another fast
          platform, a pillar, a dash gap, a double jump, one last spike. */
-      { w: 5000, goal: [4880, 620],
-        cols: [[0, 260, 620], [560, 50, 600], [930, 50, 560], [1300, 50, 600], [2050, 400, 620],
-               [2630, 300, 300], [3580, 60, 560], [4200, 60, 620], [4640, 360, 620]],
-        spikes: [[2200, 620], [2330, 620], [4760, 620]],
-        movers: [[1450, 1950, 600, 80, 2.0], [3030, 3480, 600, 80, 1.9]],
-        counters: [[2450, 180, 700, 300, 2]],
-        ball: [2120, 620] }
+      { w: 5600, goal: [5480, 620],
+        cols: [[0, 260, 620], [560, 50, 600], [930, 50, 560], [1300, 50, 600], [2300, 400, 620],
+               [2880, 300, 300], [4180, 60, 560], [4800, 60, 620], [5240, 360, 620]],
+        spikes: [[2450, 620], [2580, 620], [5360, 620]],
+        movers: [[1450, 2200, 600, 80, 2.3], [3280, 4080, 600, 80, 2.2]],
+        counters: [[2700, 180, 700, 300, 2]],
+        ball: [2370, 620] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
