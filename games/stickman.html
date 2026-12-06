@@ -467,7 +467,26 @@
          two red sword guys in from above. A golden apple before the arena;
          the door opens once everyone's down. */
       { w: 3400, goal: [3250, 620], needs: 'clear', goldApple: [380, 620],
-        cols: [[0, 3400, 620]], boss: [2200, 620] }
+        cols: [[0, 3400, 620]], boss: [2200, 620] },
+
+      /* level 30: a laser guy. A faint red line locks onto you, freezes for
+         0.3s, then goes bright red for 30 damage. Platforms block it; he
+         jumps platform to platform. Door opens once he's down. */
+      { w: 3200, goal: [3080, 620], needs: 'clear',
+        cols: [[0, 3200, 620]],
+        plats: [[520, 150, 480], [860, 130, 360], [1180, 160, 480], [1480, 140, 330], [1800, 170, 470],
+                [2120, 140, 340], [2440, 160, 470], [2700, 140, 330]],
+        lasers: [[2190, 340]] },
+
+      /* level 31: three laser guys up on the platforms and eight sword guys on
+         the ground who jump up after you. */
+      { w: 4600, goal: [4470, 620], needs: 'clear',
+        cols: [[0, 4600, 620]],
+        plats: [[480, 150, 480], [820, 130, 350], [1140, 160, 480], [1460, 140, 330], [1780, 170, 470],
+                [2100, 140, 340], [2420, 160, 470], [2740, 140, 330], [3060, 170, 470], [3380, 140, 340],
+                [3700, 160, 470], [4000, 140, 330]],
+        lasers: [[1530, 330], [2810, 330], [4070, 330]],
+        blades: [900, 1250, 1700, 2150, 2600, 3050, 3500, 3950] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -1518,6 +1537,11 @@
         enemies.push(makeEnemy(L.blades[i], L.cols.length ? L.cols[0][2] : 620, true, L.blades[i] === L.keyBlade, 'blade'));
       if (L.archers) for (i = 0; i < L.archers.length; i++)
         enemies.push(makeEnemy(L.archers[i][0], L.archers[i][1], false, false, 'archer'));
+      if (L.lasers) for (i = 0; i < L.lasers.length; i++) {
+        var lz = makeEnemy(L.lasers[i][0], L.lasers[i][1], true, false, 'laser');
+        lz.mode = 'fight'; lz.shootCool = 1 + i * 0.7; lz.hopT = 2.5 + Math.random() * 2; lz.las = null;
+        enemies.push(lz);
+      }
       if (L.boss) {
         var bo = makeEnemy(L.boss[0], L.boss[1], true, false, 'boss');
         bo.hp = bo.maxHp = BOSS_HP; bo.mode = 'fight'; bo.stompCool = 4;
@@ -1666,6 +1690,7 @@
 
       if (e.stun > 0) {
         e.stun -= dt;
+        if (e.las) { e.las = null; e.shootCool = Math.max(e.shootCool, 0.6); }
         e.vx = approach(e.vx, 0, 1300 * dt);
         /* hits shove him back, but he catches himself at the edge of a pit */
         if (e.free && e.onGround && e.vx !== 0 && edgeAhead(e, e.vx > 0 ? 1 : -1)) e.vx = 0;
@@ -1711,6 +1736,27 @@
           if (boxesTouch(hb, bodyBox(p.x, p.y))) { e.hitDone = true; hurtPlayer(A.dmg, e.face); }
         }
         if (e.actT >= A.wind + A.active + A.rec) { e.act = 'idle'; e.cool = 0.35 + Math.random() * 0.35; }
+      } else if (e.kind === 'laser') {
+        e.vx = approach(e.vx, 0, 1800 * dt);
+        e.cool -= dt; e.shootCool -= dt; e.hopT -= dt;
+        if (!alive) e.las = null;
+        if (e.las) updateLaser(e, dt, alive);
+        else {
+          if (alive) { e.face = dx >= 0 ? 1 : -1; e.aim = Math.atan2(p.y - 55 - (e.y - 70), Math.abs(dx)); }
+          if (alive && e.onGround) {
+            if (dist < 72 && Math.abs(above) < 50 && e.cool <= 0) startAttack(e, 'kick');
+            else {
+              var see = canSee(e.x, e.y - 70);
+              if (e.shootCool <= 0 && see && dist < 1500 && e.hopT > 0) e.las = { phase: 'aim', t: 0, tx: p.x, ty: p.y - 55 };
+              /* hiding from him behind a platform (or it's just time to move):
+                 jump to another platform, one he can see you from */
+              else if (e.jumpCool <= 0 && (e.hopT <= 0 || (!see && e.shootCool < -0.6))) {
+                laserHop(e);
+                e.hopT = 3 + Math.random() * 2.5; e.shootCool = Math.max(e.shootCool, 0.5);
+              }
+            }
+          }
+        }
       } else if (e.kind === 'archer') {
         /* stays on his tower: shoots at you, kicks you if you get close */
         if (alive) { e.face = dx >= 0 ? 1 : -1; e.aim = Math.atan2(p.y - 55 - (e.y - 70), Math.abs(dx)); }
@@ -1870,7 +1916,7 @@
     function enemyTarget(e) {
       if (e.stun > 0) return HURT;
       if (e.act === 'lunge') return LUNGE;
-      if (e.kind === 'archer' && !ATTACKS[e.act]) return archerPose(e);
+      if ((e.kind === 'archer' || e.kind === 'laser') && !ATTACKS[e.act] && e.onGround) return archerPose(e);
       if (ATTACKS[e.act]) {
         var A = ATTACKS[e.act];
         var sl = e.act === 'slash' || e.act === 'club';
@@ -1917,6 +1963,77 @@
       var bend = Math.acos(clamp(d / reach, -1, 1));
       return { lean: 0.02, tilt: -0.04, lt: 0.32, ls: -0.12, rt: -0.28, rs: -0.4,
                lu: th, lf: th, ru: th - bend, rf: th + bend };
+    }
+
+    /* laser: a faint red line tracks you, freezes for 0.3s, then fires bright
+       red for 30. Anything solid in the way (a platform) stops it. */
+    var LASER_AIM = 1.1, LASER_LOCK = 0.3, LASER_FIRE = 0.18, LASER_DMG = 30;
+    /* how far along (0..1) the segment from (x0,y0) by (dx,dy) first enters box b; 2 = never */
+    function segHit(x0, y0, dx, dy, b) {
+      var t0 = 0, t1 = 1, P = [-dx, dx, -dy, dy], Q = [x0 - b.x, b.x + b.w - x0, y0 - b.y, b.y + b.h - y0];
+      for (var i = 0; i < 4; i++) {
+        if (P[i] === 0) { if (Q[i] < 0) return 2; continue; }
+        var r = Q[i] / P[i];
+        if (P[i] < 0) { if (r > t1) return 2; if (r > t0) t0 = r; }
+        else { if (r < t0) return 2; if (r < t1) t1 = r; }
+      }
+      return t0;
+    }
+    function laserRay(e) {
+      var J = e.J, ox = J ? J.lh.x : e.x, oy = J ? J.lh.y : e.y - 70;
+      var dx = e.las.tx - ox, dy = e.las.ty - oy, d = Math.sqrt(dx * dx + dy * dy) || 1;
+      dx = dx / d * 3000; dy = dy / d * 3000;
+      var best = 1;
+      for (var i = 0; i < solids.length; i++) {
+        var t = segHit(ox, oy, dx, dy, solids[i]);
+        if (t < best) best = t;
+      }
+      e.las.ox = ox; e.las.oy = oy; e.las.ex = ox + dx * best; e.las.ey = oy + dy * best;
+      e.las.dx = dx * best; e.las.dy = dy * best;
+    }
+    /* is there a clear line from (x, y) to your chest? */
+    function canSee(x, y) {
+      var dx = p.x - x, dy = p.y - 55 - y;
+      for (var i = 0; i < solids.length; i++) if (segHit(x, y, dx, dy, solids[i]) <= 1) return false;
+      return true;
+    }
+    /* jump to a platform (not the ground), preferring one he can see you from */
+    function laserHop(e) {
+      var good = [], ok = [];
+      for (var d = 200; d <= 600; d += 40) for (var sd = -1; sd <= 1; sd += 2) {
+        var tx = e.x + sd * d, ty = surfaceY(tx, -1e4);
+        if (ty >= 600 || ty < e.y - 250) continue;
+        if (surfaceY(tx - 26, -1e4) !== ty || surfaceY(tx + 26, -1e4) !== ty) continue;
+        (canSee(tx, ty - 70) ? good : ok).push([tx, ty]);
+      }
+      var list = good.length ? good : ok;
+      if (!list.length) return false;
+      var c = list[Math.floor(Math.random() * list.length)];
+      return jumpTo(e, c[0], c[1], 0);
+    }
+
+    function updateLaser(e, dt, alive) {
+      var L = e.las;
+      L.t += dt;
+      if (L.phase === 'aim') {
+        if (alive) { L.tx = p.x; L.ty = p.y - 55; }
+        if (L.t >= LASER_AIM) { L.phase = 'lock'; L.t = 0; }
+      } else if (L.phase === 'lock') {
+        if (L.t >= LASER_LOCK) {
+          L.phase = 'fire'; L.t = 0;
+          laserRay(e);
+          if (alive && segHit(L.ox, L.oy, L.dx, L.dy, bodyBox(p.x, p.y)) <= 1) {
+            hurtPlayer(LASER_DMG, L.dx >= 0 ? 1 : -1);
+            burst(p.x, p.y - 55, 14, ['#ff2a2a', '#ffffff'], 340);
+          }
+          burst(L.ex, L.ey, 8, ['#ff2a2a', '#ffb0b0'], 240);
+          cam.shake = Math.max(cam.shake, 3);
+        }
+      } else if (L.t >= LASER_FIRE) { e.las = null; e.shootCool = 1.0 + Math.random() * 0.8; return; }
+      if (L.phase !== 'fire') laserRay(e);
+      var adx = L.tx - e.x;
+      e.face = adx >= 0 ? 1 : -1;
+      e.aim = Math.atan2(L.ty - (e.y - 70), Math.abs(adx));
     }
 
     function fireArrow(e) {
@@ -3062,6 +3179,7 @@
       drawBall();
       drawFx();
       drawPieces();
+      drawLasers();
       drawEnemy();
       drawArrows();
       drawSniper();
@@ -3700,6 +3818,7 @@
         drawSword(e.J.rh.x, e.J.rh.y, fx / fl, fy / fl, 0);
       }
       if (e.kind === 'archer') drawBow(e);
+      if (e.kind === 'laser') drawLaserGun(e);
       /* the key hangs off his belt, swinging as he moves */
       if (e.key) drawKeyShape(e.J.hip.x - e.faceDraw * 5, e.J.hip.y + 6, Math.sin(T * 7 + e.x * 0.05) * 0.35);
       }
@@ -3739,6 +3858,45 @@
         ctx.beginPath(); ctx.arc(CX(studs[st][0], studs[st][1]), CY(studs[st][0], studs[st][1]), 1.6, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
+    }
+
+    function drawLaserGun(e) {
+      var J = e.J, f = e.faceDraw >= 0 ? 1 : -1;
+      var ax = Math.cos(e.aim) * f, ay = Math.sin(e.aim), nx = -ay, ny = ax, hx = J.lh.x, hy = J.lh.y;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#3a3f4f'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(hx - ax * 16, hy - ay * 16); ctx.lineTo(hx + ax * 14, hy + ay * 14); ctx.stroke();
+      ctx.strokeStyle = '#8a93a8'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(hx - ax * 14 + nx * 2, hy - ay * 14 + ny * 2); ctx.lineTo(hx + ax * 12 + nx * 2, hy + ay * 12 + ny * 2); ctx.stroke();
+      ctx.fillStyle = '#ff3030'; ctx.shadowColor = '#ff3030'; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.arc(hx + ax * 15, hy + ay * 15, 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    /* the laser lines, under everyone */
+    function drawLasers() {
+      for (var i = 0; i < enemies.length; i++) {
+        var e = enemies[i], L = e.las;
+        if (e.dead || !L || L.ox === undefined) continue;
+        ctx.save();
+        ctx.lineCap = 'round';
+        if (L.phase === 'fire') {
+          var k = 1 - L.t / LASER_FIRE;
+          ctx.globalAlpha = 0.4 + 0.6 * k;
+          ctx.strokeStyle = '#ff1a1a'; ctx.shadowColor = '#ff1a1a'; ctx.shadowBlur = 24; ctx.lineWidth = 10;
+          ctx.beginPath(); ctx.moveTo(L.ox, L.oy); ctx.lineTo(L.ex, L.ey); ctx.stroke();
+          ctx.strokeStyle = '#ffe0e0'; ctx.shadowBlur = 0; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(L.ox, L.oy); ctx.lineTo(L.ex, L.ey); ctx.stroke();
+        } else {
+          /* faint while tracking; a touch stronger (and steady) once it locks */
+          ctx.strokeStyle = L.phase === 'lock' ? 'rgba(255,40,40,0.5)' : 'rgba(255,60,60,0.22)';
+          ctx.lineWidth = L.phase === 'lock' ? 2 : 1.5;
+          ctx.beginPath(); ctx.moveTo(L.ox, L.oy); ctx.lineTo(L.ex, L.ey); ctx.stroke();
+          ctx.fillStyle = L.phase === 'lock' ? 'rgba(255,40,40,0.8)' : 'rgba(255,60,60,0.45)';
+          ctx.beginPath(); ctx.arc(L.ex, L.ey, 3, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
     }
 
     function drawBooms() {
