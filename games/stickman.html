@@ -817,6 +817,11 @@
     }
     var BELT_V = 1800;
 
+    var INJ_LINES = ['They abandonded me here!', 'How could they?', "The base is that way, I don't care",
+                     'Raid them all you want, give them your all!'];
+    function nearInjured() {
+      return !!(injured && !talk && !p.dead && Math.abs(p.x - injured.x) < 200 && Math.abs(p.y - injured.y) < 40);
+    }
     function cutsceneCamX() {
       var c0 = clamp(p.x - vw / 2, 0, WORLD_W - vw), R = Math.max(0, (LEVELS[level].fortW || WORLD_W) - vw);
       var K = [[0, cutscene.from], [1.8, 0], [4.0, R], [5.6, c0], [CUT_T, c0]], t = cutscene.t;
