@@ -152,7 +152,7 @@
     var LEN = { thigh: 23, shin: 23, upper: 17, fore: 17, torso: 30, head: 11 };
     var LEG = LEN.thigh + LEN.shin;
     var START_X = 160, START_Y = 620;
-    var SAVE_KEY = 'stickman_level', HP_KEY = 'stickman_hp', GOLD_KEY = 'stickman_gold', GOLD_EARNED_KEY = 'stickman_gold_earned';
+    var SAVE_KEY = 'stickman_level', HP_KEY = 'stickman_hp', GOLD_KEY = 'stickman_gold';
 
     /* ---------------- levels ----------------
        What each move reaches (edge to edge, same height):
@@ -793,14 +793,6 @@
     function loadGold() {
       try { return localStorage.getItem(GOLD_KEY) === '1'; } catch (e) { return false; }
     }
-    /* once you've eaten the golden apple, ordinary apples can top you back
-       up into the gold even after you've lost it */
-    function saveGoldEarned(g) {
-      try { localStorage.setItem(GOLD_EARNED_KEY, g ? '1' : '0'); } catch (e) {}
-    }
-    function loadGoldEarned() {
-      try { return localStorage.getItem(GOLD_EARNED_KEY) === '1'; } catch (e) { return false; }
-    }
 
     function enterLevel(n) {
       buildLevel(n);
@@ -867,8 +859,8 @@
     var apple = null, APPLE_HP = 30, levelHp = MAX_HP;
     /* golden apple: 25 extra health past 100, shown as a gold extension of
        the bar. Lose the gold and the metal frame grows back. */
-    var goldApple = null, GOLD_HP = 25, GOLD_PX = 60, levelGold = false, goldEarned = false;
-    function maxHp() { return MAX_HP + (p.gold || goldEarned ? GOLD_HP : 0); }
+    var goldApple = null, GOLD_HP = 25, GOLD_PX = 60, levelGold = false;
+    function maxHp() { return MAX_HP + (p.gold ? GOLD_HP : 0); }
     /* health bar animation: loseFrom..hp is the white chunk you just lost
        (it goes 1s after the last hit), gainFrom..hp is a heal fading
        white -> green, flash is the red screen flash */
@@ -883,12 +875,14 @@
       if (p.gold && p.hp <= MAX_HP) p.gold = false;   /* gold's gone: metal grows back */
     }
 
+    /* ordinary healing never reaches the gold: it stops at 100 (and never
+       takes you down if you're already above it). Only the golden apple
+       gives the extra 25. */
     function gainHp(n) {
+      if (p.hp >= MAX_HP) return;
       hud.gainFrom = p.hp;
-      p.hp = Math.min(maxHp(), p.hp + n);
+      p.hp = Math.min(MAX_HP, p.hp + n);
       hud.gainT = 1;
-      /* healed past 100 with the golden apple's power: the gold comes back */
-      if (!p.gold && goldEarned && p.hp > MAX_HP) { p.gold = true; breakFrame(); }
     }
 
     /* the right end of the bar's metal frame snaps off in shards, then the
@@ -898,11 +892,6 @@
       p.gold = true;
       p.hp = MAX_HP + GOLD_HP;
       hud.gainT = 1;
-      goldEarned = true; saveGoldEarned(true);
-      breakFrame();
-    }
-
-    function breakFrame() {
       hud.breakT = 0.35;
       hud.shards = [];
       var ex = HP_X + 12 + 240, ey = HP_Y;
@@ -2653,8 +2642,6 @@
       levelTag.classList.add('show');
       keys = {};
       p.gold = fromLevel === 0 ? false : loadGold();
-      goldEarned = fromLevel === 0 ? false : (loadGoldEarned() || p.gold);
-      if (fromLevel === 0) saveGoldEarned(false);
       p.hp = fromLevel === 0 ? MAX_HP : loadHp();
       enterLevel(fromLevel);
       if (fromLevel === 0) { hint.innerHTML = HINT_HTML; hint.classList.add('show'); hintT = 8; }
