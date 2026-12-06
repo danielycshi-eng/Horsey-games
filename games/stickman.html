@@ -370,24 +370,24 @@
         counters: [[2180, 120, 620, 260, 2], [5800, 180, 620, 280, 3]],
         ball: [5420, 620] },
 
-      /* level 24: a metal trapdoor, and a red stickman lying hurt on the
-         floor (his leg's broken off). T talks to him, S opens the trapdoor.
-         The pipe under it runs back the way you came... */
-      /* The pipe is real: drop down the shaft (the camera follows), walk
-         left along it (inside 770..900), and drop out of the hole at its
-         far end (x 200..280) into the fortress. */
-      { w: 1800, cave: true, ceil: 40, pipe: [200, 280], pipeOut: 1000, injured: [760, 620],
-        depth: 280, pit: 1400, start: [120, 620], trapdoor: [1150, 620, 900],
-        blocks: [[0, -1000, 1800, 1040, true], [0, 620, 1110, 150], [1190, 620, 610, 280],
-                 [280, 900, 1520, 500], [0, 770, 200, 630]],
-        cols: [] },
-
-      /* level 25: ...into the fortress cage, where the sword is. They all
-         turn and look at you. Kill every one of them; then the door above
-         the start opens. */
-      { w: 4400, goal: [250, 240], needs: 'clear', raid: true, start: [2380, 620],
+      /* level 24: one long level, all connected. You start far to the right
+         in a dirt room: a red stickman lies hurt on the floor (T to talk),
+         and there's a metal trapdoor (S). Drop down it into a steel pipe and
+         walk it all the way back left - under the levels you came through -
+         until you're right under the fortress cage. Press W: you rise up
+         into the cage, grab the sword and look around, then the camera
+         sweeps the fortress as they all turn to stare. Kill them all; the
+         door above the start opens.
+         Fortress ground 620..770, pipe inside 770..900, room x 6400..8200. */
+      { w: 8200, goal: [250, 240], needs: 'clear', raid: true, injured: [7300, 620],
+        start: [6520, 620], fortW: 4400, depth: 280, pit: 1400, dirtX: 4400, caveRect: [6400, 40, 1800, 580],
+        trapdoor: [7990, 620, 900], pipe: { x0: 2340, hatch: [2340, 2420], x1: 8030, top: 770, bot: 900 },
         cage: [2380, 620], apple: [2380, 380], tavern: [2190, 380, 380],
-        cols: [[0, 4400, 620], [360, 160, 240], [3800, 160, 250]],
+        blocks: [[0, 620, 2340, 150], [2420, 620, 1980, 150], [360, 240, 160, 380], [3800, 250, 160, 370],
+                 [0, 770, 2340, 630], [2340, 900, 5860, 500],
+                 [4400, -1000, 3800, 1040, true], [4400, 40, 2000, 730],
+                 [6400, 620, 1550, 150], [8030, 620, 170, 280]],
+        cols: [],
         plats: [[200, 160, 240], [150, 100, 495], [0, 100, 370], [560, 110, 500], [690, 100, 375],
                 [1450, 140, 480], [1700, 160, 300], [2000, 140, 500], [2180, 400, 380],
                 [2800, 160, 470], [3300, 160, 470], [3600, 100, 500], [3710, 80, 370],
@@ -486,7 +486,7 @@
       for (i = 0; i < PL.length; i++) solids.push({ x: PL[i][0], y: PL[i][2], w: PL[i][1], h: 18, plat: true });
       /* back in the fortress through the pipe: you arrive inside the cage, already open */
       cage = L.cage ? { x: L.cage[0], y: L.cage[1], open: !!L.raid } : null;
-      cutscene = L.raid ? { t: 0 } : null;
+      cutscene = null; asc = null; raidOn = false;
       injured = L.injured ? { x: L.injured[0], y: L.injured[1] } : null;
       bigTaken = false;
       npc = L.npc ? { x: L.npc[0], y: L.npc[1], face: -1, pose: null, J: null } : null;
@@ -744,7 +744,41 @@
     var trap = null, drops = [], movers = [], DROP_LEN = 120, DROP_W = 28, DROP_WAIT = 0.25, DROP_SINK = 24;
 
     /* ---- the hurt red stickman, and the raid ---- */
-    var injured = null, cutscene = null, CUT_T = 4.8;
+    var injured = null, cutscene = null, CUT_T = 6.0, asc = null, raidOn = false, ASC_T = 3.2;
+    /* standing in the pipe right under the cage */
+    function nearHatch() {
+      var PP = LEVELS[level].pipe;
+      return !!(PP && PP.hatch && !raidOn && !asc && !p.dead && p.onGround &&
+                Math.abs(p.y - PP.bot) < 2 && p.x < PP.hatch[1] + 60);
+    }
+    function startAscend() {
+      asc = { t: 0, x0: p.x, y0: p.y, cy0: cam.y, swung: false };
+      keys = {}; p.vx = 0; p.vy = 0; p.jumpBuf = 0; p.dashBuf = 0;
+    }
+    /* smooth all the way: up through the hatch, grab the sword, look left, look right */
+    function updateAscend(dt) {
+      var PP = LEVELS[level].pipe, t = (asc.t += dt);
+      var k = smooth(clamp(t / 1.6, 0, 1));
+      p.x = asc.x0 + (cage.x - asc.x0) * k;
+      p.y = asc.y0 + (cage.y - asc.y0) * k;
+      p.vx = 0; p.vy = 0; p.onGround = true;
+      cam.y = asc.cy0 * (1 - k);
+      if (t >= 1.6 && !asc.closed) {
+        asc.closed = true;
+        solids.push({ x: PP.hatch[0], y: cage.y, w: PP.hatch[1] - PP.hatch[0], h: PP.top - cage.y, hatch: true });
+      }
+      if (t >= 1.8 && !asc.swung && p.hasSword) {
+        asc.swung = true;
+        p.swingT = SWING_T; p.swingHit = false; p.swingId = (p.swingId || 0) + 1;
+        p.swingFrom = [pose.ru, pose.rf]; p.trail = [];
+      }
+      p.face = t < 2.3 ? 1 : t < 2.8 ? -1 : 1;
+      if (t >= ASC_T) {
+        asc = null; raidOn = true;
+        START_X = cage.x; START_Y = cage.y;   /* die from here on and you're back in the cage */
+        cutscene = { t: 0, from: cam.x };
+      }
+    }
     var INJ_LINES = ['They abandonded me here!', 'How could they?', "The base is that way, I don't care",
                      'Raid them all you want, give them your all!'];
     function nearInjured() {
@@ -752,8 +786,8 @@
     }
     /* the camera sweeps the fortress while every one of them turns to look at you */
     function cutsceneCamX() {
-      var c0 = clamp(p.x - vw / 2, 0, WORLD_W - vw), R = WORLD_W - vw;
-      var K = [[0, c0], [1.4, 0], [3.2, R], [4.4, c0], [CUT_T, c0]], t = cutscene.t;
+      var c0 = clamp(p.x - vw / 2, 0, WORLD_W - vw), R = Math.max(0, (LEVELS[level].fortW || WORLD_W) - vw);
+      var K = [[0, cutscene.from], [1.8, 0], [4.0, R], [5.6, c0], [CUT_T, c0]], t = cutscene.t;
       for (var i = 1; i < K.length; i++) {
         if (t <= K[i][0]) return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * smooth((t - K[i - 1][0]) / (K[i][0] - K[i - 1][0]));
       }
@@ -1321,7 +1355,7 @@
       if (L.enemy) enemies.push(makeEnemy(L.enemy[0], L.enemy[1], false, true));
       if (L.crew) for (i = 0; i < L.crew.length; i++) enemies.push(makeEnemy(L.crew[i][0], L.crew[i][1], true, false));
       if (L.blades) for (i = 0; i < L.blades.length; i++)
-        enemies.push(makeEnemy(L.blades[i], L.cols[0][2], true, L.blades[i] === L.keyBlade, 'blade'));
+        enemies.push(makeEnemy(L.blades[i], L.cols.length ? L.cols[0][2] : 620, true, L.blades[i] === L.keyBlade, 'blade'));
       if (L.archers) for (i = 0; i < L.archers.length; i++)
         enemies.push(makeEnemy(L.archers[i][0], L.archers[i][1], false, false, 'archer'));
       arrows = [];
@@ -2022,6 +2056,8 @@
         if (cutscene && !enemies[i].dead) {
           enemies[i].face = p.x >= enemies[i].x ? 1 : -1; enemies[i].vx = 0;
           animateEnemy(enemies[i], dt);
+        } else if (LEVELS[level].raid && !raidOn) {
+          if (!enemies[i].dead) { enemies[i].vx = 0; animateEnemy(enemies[i], dt); }
         } else updateEnemy(enemies[i], dt);
       }
 
@@ -2091,6 +2127,13 @@
 
       updateMovers(dt);
       updateCounters(dt);
+      if (asc) {
+        updateAscend(dt);
+        animate(dt);
+        updateCombat(dt);
+        updateCamera(dt);
+        return;
+      }
       var dir = (held(RIGHT) ? 1 : 0) - (held(LEFT) ? 1 : 0);
       p.jumpBuf -= dt; p.dashBuf -= dt; p.cool -= dt; p.swingBuf -= dt;
       if (p.inv > 0) p.inv -= dt;
@@ -2104,7 +2147,7 @@
         dir = 0; p.jumpBuf = 0; p.dashBuf = 0; p.swingBuf = 0;
         cutscene.t += dt;
         if (cutscene.t >= CUT_T) {
-          cutscene = null; cam.x = cameraTarget();
+          cutscene = null;   /* the camera eases back to normal from here, no jump */
           for (var ce = 0; ce < enemies.length; ce++) if (enemies[ce].kind === 'blade') enemies[ce].mode = 'fight';
         }
       }
@@ -2218,6 +2261,11 @@
     function updateCamera(dt) {
       if (talk && talk.cut) return;   /* looking at the sword */
       if (cutscene && state === 'play') { cam.x = cutsceneCamX(); return; }
+      if (asc) {
+        cam.look += (p.face * LOOK - cam.look) * (1 - Math.exp(-3 * dt));
+        cam.x += (cameraTarget() - cam.x) * (1 - Math.exp(-3 * dt));
+        return;
+      }
       cam.y += (cameraTargetY() - cam.y) * (1 - Math.exp(-8 * dt));
       if (LEVELS[level].depth) cam.y = clamp(cam.y, p.y - 720, p.y - 120);
       if (state !== 'menu') cam.look += (p.face * LOOK - cam.look) * (1 - Math.exp(-3 * dt));
@@ -2324,6 +2372,20 @@
     /* the underground half of a two-floor room: dark earth behind everything below the ceiling */
     function drawCaveWorld() {
       var L = LEVELS[level];
+      if (L.caveRect) {
+        var R = L.caveRect;
+        ctx.save();
+        ctx.fillStyle = '#120a06';
+        ctx.fillRect(R[0], R[1], R[2], R[3]);
+        for (var ri = 0; ri < 40; ri++) {
+          var rh = hash(ri * 13 + 1);
+          ctx.fillStyle = 'rgba(150,95,50,' + (0.05 + 0.06 * rh) + ')';
+          ctx.beginPath();
+          ctx.ellipse(R[0] + hash(ri * 13 + 2) * R[2], R[1] + 20 + hash(ri * 13 + 3) * (R[3] - 40), 14 + 34 * rh, 8 + 18 * rh, rh * 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
       if (!L.depth || !L.caveTop) return;
       var top = L.caveTop, bot = PIT + 600;
       if (cam.y + VIEW_H < top) return;
@@ -2347,10 +2409,17 @@
       drawDrops();
       ctx.shadowColor = cave ? '#b9773a' : '#4e7fff'; ctx.shadowBlur = 10;
       ctx.fillStyle = cave ? '#24160c' : '#121a3a'; ctx.strokeStyle = cave ? '#b9773a' : '#4e7fff'; ctx.lineWidth = 2.5;
+      var DX = LEVELS[level].dirtX;
       for (i = 2; i < solids.length; i++) {
         s = solids[i];
         if (s.x > cam.x + vw + 20 || s.x + s.w < cam.x - 20) continue;
         if (s.trap) continue;   /* the trapdoor lid draws itself */
+        if (DX !== undefined) {
+          var ds = s.x >= DX;
+          ctx.shadowColor = ds ? '#b9773a' : '#4e7fff';
+          ctx.fillStyle = ds ? '#24160c' : '#121a3a'; ctx.strokeStyle = ds ? '#b9773a' : '#4e7fff';
+          if (s.hatch) { ctx.fillStyle = '#2a2f3a'; ctx.strokeStyle = '#c9d3e6'; ctx.shadowColor = '#9aa7bd'; }
+        }
         ctx.fillRect(s.x, s.y, s.w, s.h);
         ctx.strokeRect(s.x, s.y, s.w, s.h);
       }
@@ -2549,23 +2618,27 @@
 
     /* a steel hatch over a pipe: the pipe drops down, then turns back the way you came */
     function drawPipeTrap(t) {
-      var cx = t.x + t.w / 2, pr = t.w / 2;
-      var PP = LEVELS[level].pipe, top = 770, bot = 900, x0 = PP[0], x1 = t.x + t.w;
-      /* inside the pipe: dark, with steel walls and ribs */
+      var cx = t.x + t.w / 2, PP = LEVELS[level].pipe, top = PP.top, bot = PP.bot, H = PP.hatch;
+      ctx.lineCap = 'butt';
+      /* inside: dark, steel walls, ribs every 110 */
       ctx.fillStyle = '#07080c';
       ctx.fillRect(t.x, t.y, t.w, top - t.y);
-      ctx.fillRect(x0, top, x1 - x0, bot - top);
-      ctx.fillRect(PP[0], bot, PP[1] - PP[0], 140);
+      ctx.fillRect(PP.x0, top, PP.x1 - PP.x0, bot - top);
+      if (!raidOn && !asc) ctx.fillRect(H[0], cage ? cage.y : t.y, H[1] - H[0], top - (cage ? cage.y : t.y));
       ctx.strokeStyle = '#c9d3e6'; ctx.shadowColor = '#9aa7bd'; ctx.shadowBlur = 8; ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(t.x, t.y); ctx.lineTo(t.x, top); ctx.lineTo(x0, top); ctx.lineTo(x0, bot + 140);   /* left wall of the shaft, pipe roof, end wall */
-      ctx.moveTo(x1, t.y); ctx.lineTo(x1, bot); ctx.lineTo(PP[1], bot); ctx.lineTo(PP[1], bot + 140); /* right wall, pipe floor, edge of the hole */
+      ctx.moveTo(H[0], cage ? cage.y : t.y); ctx.lineTo(H[0], bot); ctx.lineTo(PP.x1, bot); ctx.lineTo(PP.x1, t.y);
+      ctx.moveTo(H[1], cage ? cage.y : t.y); ctx.lineTo(H[1], top); ctx.lineTo(t.x, top); ctx.lineTo(t.x, t.y);
       ctx.stroke();
       ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(154,167,189,0.35)'; ctx.lineWidth = 3;
       ctx.beginPath();
-      for (var bx = x1 - 110; bx > x0 + 40; bx -= 110) { ctx.moveTo(bx, top); ctx.lineTo(bx, bot); }
-      for (var by = t.y + 40; by < top; by += 50) { ctx.moveTo(t.x, by); ctx.lineTo(x1, by); }
+      for (var bx = t.x - 110; bx > H[1] + 40; bx -= 110) {
+        if (bx < cam.x - 20 || bx > cam.x + vw + 20) continue;
+        ctx.moveTo(bx, top); ctx.lineTo(bx, bot);
+      }
       ctx.stroke();
+      /* W bubble when you're under the cage */
+      if (nearHatch()) drawKeyBubble({ x: p.x - 18, y: p.y - 150 + Math.sin(T * 3) * 3, w: 36, h: 32 }, 'W', '#9aa7bd');
       /* the steel lid */
       var a = (1 - Math.pow(1 - t.open, 3)) * 1.95;
       var hx = t.x + t.w, hy = t.y, ux = -Math.cos(a), uy = -Math.sin(a), nx = uy, ny = -ux, L = t.w, th = 10;
@@ -3044,7 +3117,7 @@
     function drawBackdrop() {
       var L = LEVELS[level];
       if (!L.tavern) return;
-      var x0 = L.tavern[0], top = L.tavern[1], w = L.tavern[2], gy = L.cols[0][2];
+      var x0 = L.tavern[0], top = L.tavern[1], w = L.tavern[2], gy = L.cols.length ? L.cols[0][2] : 620;
       ctx.save();
       ctx.fillStyle = '#17112a'; ctx.strokeStyle = '#c98a4b'; ctx.lineWidth = 2.5;
       ctx.shadowColor = '#c98a4b'; ctx.shadowBlur = 6;
@@ -3347,6 +3420,8 @@
       }
       keys[c] = true;
       if (e.repeat) return;
+      if (c === 'KeyW' && nearHatch()) { startAscend(); return; }
+      if (asc) return;
       if (UP.indexOf(c) >= 0) p.jumpBuf = 0.13;
       if (c === 'KeyI') p.swingBuf = 0.12;
       if (DOWN.indexOf(c) >= 0 && nearTrap()) openTrap();
