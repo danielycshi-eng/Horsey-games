@@ -389,7 +389,7 @@
         scenery: [[19, 4700], [20, 10100], [21, 15100], [22, 21050]],
         trapdoor: [29640, 620, 900], conveyor: [3900, 29500],
         pipe: { x0: 2140, hatch: [2340, 2420], x1: 29680, top: 770, bot: 900 }, bigApple: [2230, 900],
-        cage: [2380, 620], apple: [2380, 380], tavern: [2190, 380, 380],
+        cage: [2380, 620], tavern: [2190, 380, 380],
         blocks: [[0, 620, 2340, 150], [2420, 620, 1980, 150], [360, 240, 160, 380], [3800, 250, 160, 370],
                  [0, 770, 2140, 630], [2140, 900, 27710, 500],
                  [4400, -1000, 300, 1745, false, true], [9800, -1000, 300, 1745, false, true],
@@ -1347,7 +1347,7 @@
     var RED = '#ff3b3b';
     var enemies = [], keyItem = null, pedestal = null, swordTaken = false, booms = [];
     var apple = null, APPLE_HP = 30, levelHp = MAX_HP, bigApple = null, BIG_APPLE_HP = 100;
-    function bigAppleBox() { return { x: bigApple.x - 40, y: bigApple.y - 100, w: 80, h: 100 }; }
+    function bigAppleBox() { return { x: bigApple.x - 60, y: bigApple.y - 125, w: 120, h: 125 }; }
     /* golden apple: 25 extra health past 100, shown as a gold extension of
        the bar. Lose the gold and the metal frame grows back. */
     var goldApple = null, GOLD_HP = 25, GOLD_PX = 60, levelGold = false, levelBig = false;
@@ -3014,12 +3014,12 @@
       if (apple && !apple.eaten) drawAppleAt(apple.x, apple.y, 62, false);
       if (bigApple && !bigApple.eaten) {
         ctx.save();
-        ctx.translate(bigApple.x, bigApple.y); ctx.scale(1.7, 1.7);
+        ctx.translate(bigApple.x, bigApple.y); ctx.scale(2.8, 2.8);
         drawAppleAt(0, 0, 24, false);
         ctx.restore();
         /* an I bubble (swing) when you're next to it */
         if (!p.dead && Math.abs(p.x - bigApple.x) < 160 && Math.abs(p.y - bigApple.y) < 10)
-          drawKeyBubble({ x: bigApple.x - 18, y: bigApple.y - 150 + Math.sin(T * 3) * 3, w: 36, h: 32 }, 'I', '#ff4d4d');
+          drawKeyBubble({ x: bigApple.x - 18, y: bigApple.y - 175 + Math.sin(T * 3) * 3, w: 36, h: 32 }, 'I', '#ff4d4d');
       }
       if (goldApple) {
         /* the pedestal, with a golden beam while the apple's on it */
