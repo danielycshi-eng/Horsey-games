@@ -388,10 +388,10 @@
         caveRects: [[4400, 0, 23650, 745], [28050, 40, 1800, 580]],
         scenery: [[19, 4700], [20, 10100], [21, 15100], [22, 21050]],
         trapdoor: [29640, 620, 900], conveyor: [3900, 29500],
-        pipe: { x0: 2340, hatch: [2340, 2420], x1: 29680, top: 770, bot: 900 },
+        pipe: { x0: 2140, hatch: [2340, 2420], x1: 29680, top: 770, bot: 900 }, bigApple: [2230, 900],
         cage: [2380, 620], apple: [2380, 380], tavern: [2190, 380, 380],
         blocks: [[0, 620, 2340, 150], [2420, 620, 1980, 150], [360, 240, 160, 380], [3800, 250, 160, 370],
-                 [0, 770, 2340, 630], [2340, 900, 27510, 500],
+                 [0, 770, 2140, 630], [2140, 900, 27710, 500],
                  [4400, -1000, 300, 1745, false, true], [9800, -1000, 300, 1745, false, true],
                  [14800, -1000, 300, 1745, false, true], [20750, -1000, 300, 1745, false, true],
                  [27750, -1000, 300, 1770, false, true], [4700, 745, 23050, 25],
@@ -548,6 +548,8 @@
       swordTaken = false;
       apple = L.apple ? { x: L.apple[0], y: L.apple[1], eaten: false } : null;
       goldApple = L.goldApple ? { x: L.goldApple[0], y: L.goldApple[1], eaten: false } : null;
+      /* the Big Apple: you can't just walk into it - cut it with your sword and it's +100 (never gold) */
+      bigApple = L.bigApple ? { x: L.bigApple[0], y: L.bigApple[1], eaten: false } : null;
       /* floating platforms (no spikes) */
       var PL = L.plats || [];
       for (i = 0; i < PL.length; i++) solids.push({ x: PL[i][0], y: PL[i][2], w: PL[i][1], h: 18, plat: true });
@@ -821,7 +823,7 @@
     function nearHatch() {
       var PP = LEVELS[level].pipe;
       return !!(PP && PP.hatch && !raidOn && !asc && !p.dead && p.onGround &&
-                Math.abs(p.y - PP.bot) < 2 && p.x < PP.hatch[1] + 60);
+                Math.abs(p.y - PP.bot) < 2 && Math.abs(p.x - (PP.hatch[0] + PP.hatch[1]) / 2) < 70);
     }
     function startAscend() {
       asc = { ph: 'walk', t: 0, y0: p.y, cy0: cam.y, dist: 0, swung: false };
@@ -1344,7 +1346,8 @@
                       'You will have to fight for it!'];
     var RED = '#ff3b3b';
     var enemies = [], keyItem = null, pedestal = null, swordTaken = false, booms = [];
-    var apple = null, APPLE_HP = 30, levelHp = MAX_HP;
+    var apple = null, APPLE_HP = 30, levelHp = MAX_HP, bigApple = null, BIG_APPLE_HP = 100;
+    function bigAppleBox() { return { x: bigApple.x - 40, y: bigApple.y - 100, w: 80, h: 100 }; }
     /* golden apple: 25 extra health past 100, shown as a gold extension of
        the bar. Lose the gold and the metal frame grows back. */
     var goldApple = null, GOLD_HP = 25, GOLD_PX = 60, levelGold = false, levelBig = false;
@@ -2083,6 +2086,16 @@
           p.trail.push(swordTip(joints));
           if (p.trail.length > 7) p.trail.shift();
         } else p.trail = [];
+        if (bigApple && !bigApple.eaten && s >= 0.3 && s <= 0.6) {
+          var areach = p.bigSword ? 102 : 82;
+          var ahb = { x: p.face > 0 ? p.x - 10 : p.x - areach + 10, y: p.y - 155, w: areach, h: 170 };
+          if (boxesTouch(ahb, bigAppleBox())) {
+            bigApple.eaten = true;
+            gainHp(BIG_APPLE_HP);
+            burst(bigApple.x, bigApple.y - 60, 30, ['#ff4d4d', '#ff8a7a', '#7bffb2', '#ffffff'], 420);
+            cam.shake = Math.max(cam.shake, 4);
+          }
+        }
         for (var ei = 0; ei < enemies.length; ei++) {
         var enemy = enemies[ei];
         if (!enemy.dead && enemy.lastSwing !== p.swingId && s >= 0.3 && s <= 0.6) {
@@ -2814,7 +2827,8 @@
       if (!raidOn && !asc) ctx.fillRect(H[0], cage ? cage.y : t.y, H[1] - H[0], top - (cage ? cage.y : t.y));
       ctx.strokeStyle = '#c9d3e6'; ctx.shadowColor = '#9aa7bd'; ctx.shadowBlur = 8; ctx.lineWidth = 4;
       ctx.beginPath();
-      ctx.moveTo(H[0], cage ? cage.y : t.y); ctx.lineTo(H[0], bot); ctx.lineTo(PP.x1, bot); ctx.lineTo(PP.x1, t.y);
+      ctx.moveTo(PP.x0, top); ctx.lineTo(PP.x0, bot); ctx.lineTo(PP.x1, bot); ctx.lineTo(PP.x1, t.y);
+      ctx.moveTo(PP.x0, top); ctx.lineTo(H[0], top); ctx.lineTo(H[0], cage ? cage.y : t.y);
       ctx.moveTo(H[1], cage ? cage.y : t.y); ctx.lineTo(H[1], top); ctx.lineTo(t.x, top); ctx.lineTo(t.x, t.y);
       ctx.stroke();
       ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(154,167,189,0.35)'; ctx.lineWidth = 3;
@@ -2998,6 +3012,15 @@
 
     function drawApple() {
       if (apple && !apple.eaten) drawAppleAt(apple.x, apple.y, 62, false);
+      if (bigApple && !bigApple.eaten) {
+        ctx.save();
+        ctx.translate(bigApple.x, bigApple.y); ctx.scale(1.7, 1.7);
+        drawAppleAt(0, 0, 24, false);
+        ctx.restore();
+        /* an I bubble (swing) when you're next to it */
+        if (!p.dead && Math.abs(p.x - bigApple.x) < 160 && Math.abs(p.y - bigApple.y) < 10)
+          drawKeyBubble({ x: bigApple.x - 18, y: bigApple.y - 150 + Math.sin(T * 3) * 3, w: 36, h: 32 }, 'I', '#ff4d4d');
+      }
       if (goldApple) {
         /* the pedestal, with a golden beam while the apple's on it */
         var px = goldApple.x, py = goldApple.y;
