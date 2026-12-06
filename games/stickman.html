@@ -405,59 +405,60 @@
         archers: [[440, 240], [1780, 300], [3880, 250]],
         blades: [900, 1150, 1300, 1900, 2100, 2650, 2900, 3100, 3350, 3550, 4150, 4300] },
 
-      /* level 25: ball puzzle - push the ball off the ledge so it drops onto
-         the low 2-counter in the pit (it rolls to the wall), then jump down
-         onto it and ride up. Spikes, ceiling spikes, a moving platform. */
-      { w: 4650, goal: [4500, 620], cave: true, ceil: 40,
-        cols: [[0, 400, 620], [700, 300, 620], [1700, 600, 620], [2500, 300, 300], [2800, 500, 620],
-               [3680, 120, 620], [4100, 550, 620]],
-        spikes: [[850, 620], [2975, 620], [3125, 620]],
-        movers: [[1100, 1600, 600, 120, 3.6]],
-        drops: [280, 760, 940, 2900, 3050, 3200, 3740, 4250],
-        counters: [[2300, 200, 700, 300, 2]],
-        ball: [1850, 620] },
+      /* levels 25-28: back outside (blue, open sky - no ceiling, no ceiling
+         spikes). Harder platforming with spikes, moving platforms, counters
+         and ball puzzles. R puts the ball (and the counters) back if it ends
+         up somewhere useless, so nothing can softlock. Walls next to the
+         counters are 320 tall: a double jump only reaches 280. */
 
-      /* level 26: a 1-counter lifts you to a high lane with a moving
-         platform near the ceiling. Then: the 1-counter up to a shelf, push
-         the ball off the far end so it falls onto the low 2-counter, drop
-         down onto it and ride up. Moving platforms under falling spikes. */
-      { w: 5500, goal: [5400, 620], cave: true, ceil: 40,
-        cols: [[0, 400, 620], [560, 300, 300], [1560, 200, 320], [1760, 500, 620], [2400, 400, 330],
-               [3000, 300, 300], [3300, 400, 620], [5000, 500, 620]],
-        spikes: [[3480, 620]],
-        movers: [[960, 1460, 320, 120, 3.2], [3800, 4300, 600, 110, 3.0], [4400, 4900, 600, 110, 3.0]],
-        drops: [1850, 2000, 3400, 3560, 3950, 4150, 4550, 4750, 5150],
-        counters: [[400, 160, 620, 300, 1], [2260, 140, 620, 330, 1], [2800, 200, 700, 300, 2]],
-        ball: [2700, 330] },
+      /* level 25: double jumps to a pillar and a spiked landing, a moving
+         platform, then push the ball off the ledge onto the low 2-counter
+         (it rolls to the wall), jump down after it and ride up. Then a
+         double jump to a tiny pillar, a dash gap and a spike run. */
+      { w: 4650, goal: [4520, 620],
+        cols: [[0, 360, 620], [720, 70, 560], [1160, 260, 620], [2120, 500, 620], [2800, 300, 300],
+               [3100, 90, 620], [3560, 60, 600], [4180, 470, 620]],
+        spikes: [[1300, 620], [4300, 620], [4440, 620]],
+        movers: [[1520, 2020, 600, 100, 2.6]],
+        counters: [[2620, 180, 700, 300, 2]],
+        ball: [2300, 620] },
 
-      /* level 27: harder. Pillar with a ceiling spike, a slab, a jump over a
-         spike and a gap together, a 2-counter whose spike you have to drop
-         first, two fast moving platforms under spikes, then the 3-counter:
-         drop its spike, roll the ball on, stand on it. */
-      { w: 5500, goal: [5400, 620], cave: true, ceil: 40,
-        cols: [[0, 350, 620], [700, 80, 580], [1100, 300, 620], [1700, 200, 620], [2100, 300, 300],
-               [3700, 120, 620], [4100, 500, 620], [4800, 300, 300], [5100, 400, 620]],
-        spikes: [[1340, 620]],
-        slabs: [[1180, 140, 500]],
-        movers: [[2500, 3000, 600, 100, 2.6], [3100, 3600, 600, 100, 2.6]],
-        drops: [250, 740, 1750, 2060, 2650, 2850, 3250, 3450, 3760, 4760],
-        counters: [[1900, 200, 620, 300, 2], [4600, 200, 620, 300, 3]],
-        ball: [4250, 620] },
+      /* level 26: three moving platforms at alternating heights, then the
+         1-counter up to the shelf; push the ball off the shelf's far end onto
+         the low 2-counter, drop after it and ride up. A spike, a double jump
+         to a pillar and a dash gap to the door. */
+      { w: 5300, goal: [5140, 620],
+        cols: [[0, 300, 620], [2180, 300, 620], [2620, 400, 320], [3220, 300, 300], [3520, 300, 620],
+               [4200, 80, 620], [4840, 460, 620]],
+        spikes: [[3640, 620]],
+        movers: [[380, 880, 600, 100, 2.4], [980, 1480, 560, 100, 2.4], [1580, 2080, 600, 100, 2.4]],
+        counters: [[2480, 140, 620, 320, 1], [3020, 200, 700, 300, 2]],
+        ball: [2900, 320] },
 
-      /* level 28: very hard. Tiny pillars with ceiling spikes, a dash gap, a
-         fast narrow platform, a narrow 2-counter with its spike over the
-         middle (stand on an edge), a spike run, then the low 3-counter: get
-         down onto it to drop its spike, climb back up, push the ball off the
-         ledge onto it, jump down and ride up. Then one more run to the door. */
-      { w: 6500, goal: [6400, 620], cave: true, ceil: 10,
-        cols: [[0, 300, 620], [600, 60, 600], [1000, 60, 560], [1620, 100, 620], [2420, 300, 620],
-               [2840, 260, 260], [3100, 600, 620], [4080, 500, 620], [4760, 300, 280], [5060, 300, 620],
-               [5740, 70, 600], [6100, 400, 620]],
-        spikes: [[2560, 620], [3240, 620], [3480, 620]],
-        movers: [[1820, 2320, 600, 90, 2.2]],
-        drops: [630, 1030, 1670, 2780, 3180, 3300, 3420, 3540, 3660, 4720, 5150, 5280, 5775],
-        counters: [[2720, 120, 620, 260, 2], [4580, 180, 700, 280, 3]],
-        ball: [4200, 620] }
+      /* level 27: harder. A tiny pillar, a landing with spikes on both edges,
+         then roll the ball onto the 2-counter: with you on it too it rises
+         halfway (460), and from there a jump reaches the wall top (300). Two
+         fast moving platforms, a dash gap, a double jump. */
+      { w: 5500, goal: [5370, 620],
+        cols: [[0, 320, 620], [650, 60, 620], [1060, 260, 560], [1690, 480, 620], [2370, 300, 300],
+               [3970, 100, 620], [4630, 70, 600], [5070, 430, 620]],
+        spikes: [[1077, 560], [1303, 560]],
+        movers: [[2770, 3270, 600, 100, 2.2], [3370, 3870, 560, 90, 2.2]],
+        counters: [[2170, 200, 620, 460, 2]],
+        ball: [1800, 620] },
+
+      /* level 28: very hard. Three 50-wide pillars, a fast narrow moving
+         platform, then push the ball along a ledge with two spikes on it
+         (the ball rolls over them, you have to jump them) and off the end
+         onto the low 2-counter; jump down after it and ride up. Another fast
+         platform, a pillar, a dash gap, a double jump, one last spike. */
+      { w: 5000, goal: [4880, 620],
+        cols: [[0, 260, 620], [560, 50, 600], [930, 50, 560], [1300, 50, 600], [2050, 400, 620],
+               [2630, 300, 300], [3580, 60, 560], [4200, 60, 620], [4640, 360, 620]],
+        spikes: [[2200, 620], [2330, 620], [4760, 620]],
+        movers: [[1450, 1950, 600, 80, 2.0], [3030, 3480, 600, 80, 1.9]],
+        counters: [[2450, 180, 700, 300, 2]],
+        ball: [2120, 620] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -1284,6 +1285,7 @@
       lines = []; ghosts = []; sparks = [];
       respawn();
       levelTag.textContent = 'Level ' + (n + 1) + ' / ' + LEVELS.length;
+      if (LEVELS[n].ball) { hint.innerHTML = 'press <b>R</b> to put the ball back'; hint.classList.add('show'); hintT = 5; }
       banner.textContent = 'LEVEL ' + (n + 1);
       if (LEVELS[n].raid) { banner.classList.remove('show'); bannerT = 0; }
       else { banner.classList.add('show'); bannerT = 1.8; }
@@ -3661,6 +3663,10 @@
       if (asc) return;
       if (UP.indexOf(c) >= 0) p.jumpBuf = 0.13;
       if (c === 'KeyI') p.swingBuf = 0.12;
+      if (c === 'KeyR' && ball && !p.dead) {
+        ball.x = ball.hx; ball.y = ball.hy; ball.vx = 0; ball.vy = 0; ball.on = null;
+        burst(ball.x, ball.y, 14, ['#ffd166', '#ffffff'], 240);
+      }
       if (DOWN.indexOf(c) >= 0 && nearTrap()) openTrap();
       if (c === 'KeyL' && adminMode && !p.dead) {
         keys = {};
