@@ -1967,7 +1967,7 @@
 
     /* laser: a faint red line tracks you, freezes for 0.3s, then fires bright
        red for 30. Anything solid in the way (a platform) stops it. */
-    var LASER_AIM = 1.1, LASER_LOCK = 0.3, LASER_FIRE = 0.18, LASER_DMG = 10;
+    var LASER_AIM = 1.1, LASER_LOCK = 0.3, LASER_FIRE = 0.18, LASER_DMG = 5;
     /* how far along (0..1) the segment from (x0,y0) by (dx,dy) first enters box b; 2 = never */
     function segHit(x0, y0, dx, dy, b) {
       var t0 = 0, t1 = 1, P = [-dx, dx, -dy, dy], Q = [x0 - b.x, b.x + b.w - x0, y0 - b.y, b.y + b.h - y0];
