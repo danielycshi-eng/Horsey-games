@@ -280,7 +280,26 @@
                 [2800, 160, 470], [3300, 160, 470], [3600, 100, 500], [3710, 80, 370],
                 [4000, 100, 500], [4130, 100, 375]],
         archers: [[440, 240], [1780, 300], [3880, 250]],
-        blades: [900, 1150, 1300, 1900, 2100, 2650, 2900, 3100, 3350, 3550, 4150, 4300], keyBlade: 4150 }
+        blades: [900, 1150, 1300, 1900, 2100, 2650, 2900, 3100, 3350, 3550, 4150, 4300], keyBlade: 4150 },
+
+      /* level 18: a quiet room with a trapdoor in the floor. Press S near it
+         to open it, then drop down the hole. No exit door. */
+      { w: 1700, trapdoor: [1150, 620],
+        cols: [[0, 1110, 620], [1190, 510, 620]] },
+
+      /* level 19: underground. Dirt everywhere, a ceiling, more spikes, and
+         long spikes in the ceiling (drops): get under one and it shakes for
+         half a second, then falls and sticks in the floor. Stopping under
+         them kills you, so every landing is a "keep going" landing.
+         The ceiling is at 170: a double jump's head reaches ~240 and a
+         hanging drop's tip is at 290, so never double-jump under one that
+         hasn't fallen (none hang over a double-jump gap's apex). */
+      { w: 4600, goal: [4500, 620], cave: true, ceil: 170,
+        cols: [[0, 560, 620], [850, 300, 620], [1540, 110, 620], [1960, 560, 620],
+               [2900, 90, 620], [3260, 90, 600], [3900, 700, 620]],
+        spikes: [[1000, 620], [2160, 620], [2340, 620], [4080, 620], [4240, 620]],
+        drops: [330, 470, 900, 1060, 1595, 2020, 2110, 2200, 2290, 2380, 2470,
+                2945, 3305, 3960, 4040, 4120, 4200, 4280, 4360] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -330,7 +349,16 @@
         addTeeth(b[0], b[1], b[2] - 30, false);
         addTeeth(b[0], b[1], b[2], true);
       }
-      goal = { x: L.goal[0] - 22, y: L.goal[1] - 84, w: 44, h: 84 };
+      goal = L.goal ? { x: L.goal[0] - 22, y: L.goal[1] - 84, w: 44, h: 84 } : null;
+      /* underground: a dirt ceiling over the whole level */
+      if (L.ceil) solids.push({ x: 0, y: -1000, w: WORLD_W, h: 1000 + L.ceil, ceil: true });
+      /* the trapdoor: a lid across the hole until you open it */
+      trap = null;
+      if (L.trapdoor) {
+        trap = { x: L.trapdoor[0] - 40, y: L.trapdoor[1], w: 80, open: 0, opening: false };
+        solids.push({ x: trap.x, y: trap.y, w: trap.w, h: 18, trap: true });
+      }
+      resetDrops();
       START_X = L.cols[0][0] + 120;
       START_Y = L.cols[0][2];
       pedestal = L.pedestal ? { x: L.pedestal[0], y: L.pedestal[1] } : null;
@@ -588,7 +616,73 @@
           : { x: k.x - k.w * 0.28, y: k.y - k.h * 0.8, w: k.w * 0.56, h: k.h * 0.8 };
         if (overlaps(p.x, p.y, hb)) return true;
       }
+      for (i = 0; i < drops.length; i++)
+        if (drops[i].st !== 'gone' && overlaps(p.x, p.y, dropBox(drops[i]))) return true;
       return false;
+    }
+
+    /* ---------------- the trapdoor & the falling ceiling spikes ---------------- */
+    var trap = null, drops = [], DROP_LEN = 120, DROP_W = 28, DROP_WAIT = 0.5, DROP_SINK = 24;
+    var DIRT = ['#b9773a', '#7a5230', '#d9a066'];
+
+    function resetDrops() {
+      var L = LEVELS[level], D = L.drops || [];
+      drops = [];
+      for (var i = 0; i < D.length; i++)
+        drops.push({ x: D[i], y: L.ceil, len: DROP_LEN, w: DROP_W, st: 'hang', t: 0, vy: 0 });
+    }
+
+    /* the slim middle of the blade; stuck in the floor, only what's above ground */
+    function dropBox(d) {
+      var h = d.st === 'stuck' ? d.len - DROP_SINK : d.len - 8;
+      return { x: d.x - d.w * 0.3, y: d.y + 4, w: d.w * 0.6, h: h };
+    }
+
+    function updateDrops(dt) {
+      for (var i = 0; i < drops.length; i++) {
+        var d = drops[i];
+        if (d.st === 'hang') {
+          /* you're under it: it starts shaking */
+          if (!p.dead && Math.abs(p.x - d.x) < d.w / 2 + PW / 2 + 2 && p.y > d.y) {
+            d.st = 'shake'; d.t = 0;
+            burst(d.x, d.y + 6, 5, DIRT, 90);
+          }
+        } else if (d.st === 'shake') {
+          d.t += dt;
+          if (Math.random() < dt * 30)
+            sparks.push({ x: d.x + (Math.random() - 0.5) * 22, y: d.y + 4, vx: (Math.random() - 0.5) * 40, vy: 30,
+                          life: 0.7, max: 0.7, c: DIRT[Math.floor(Math.random() * 3)] });
+          if (d.t >= DROP_WAIT) { d.st = 'fall'; d.vy = 0; burst(d.x, d.y + 6, 8, DIRT, 160); }
+        } else if (d.st === 'fall') {
+          var tip0 = d.y + d.len;
+          d.vy = Math.min(d.vy + 3200 * dt, 2200);
+          d.y += d.vy * dt;
+          var tip = d.y + d.len;
+          for (var j = 0; j < solids.length; j++) {
+            var sd = solids[j];
+            if (sd.ceil || d.x <= sd.x || d.x >= sd.x + sd.w) continue;
+            if (tip0 <= sd.y + 1 && tip >= sd.y) {
+              /* it sticks in the floor and stays there */
+              d.y = sd.y + DROP_SINK - d.len; d.st = 'stuck';
+              burst(d.x, sd.y, 14, DIRT.concat(['#ff4e6a']), 280);
+              cam.shake = Math.max(cam.shake, 4);
+              break;
+            }
+          }
+          if (d.st === 'fall' && d.y > PIT + 200) d.st = 'gone';
+        }
+      }
+    }
+
+    function nearTrap() {
+      return !!(trap && !trap.opening && !p.dead && p.onGround &&
+                Math.abs(p.x - (trap.x + trap.w / 2)) < 150 && Math.abs(p.y - trap.y) < 4);
+    }
+    function openTrap() {
+      trap.opening = true;
+      for (var i = solids.length - 1; i >= 0; i--) if (solids[i].trap) solids.splice(i, 1);
+      burst(trap.x + trap.w / 2, trap.y, 16, DIRT.concat(['#ffffff']), 260);
+      cam.shake = Math.max(cam.shake, 3);
     }
 
     /* ---------------- effects ---------------- */
@@ -758,6 +852,7 @@
       hud.frameExtra = p.gold ? GOLD_PX : 0; hud.breakT = 0; hud.shards = []; hud.regrow = p.gold ? 0 : 1;
       if (apple) apple.eaten = false;
       if (goldApple) goldApple.eaten = false;
+      resetDrops();
       resetEnemy();
       /* second time you die in the fortress, the green stickman is waiting
          under the door platform (where the tower archer can't reach) */
@@ -836,7 +931,7 @@
 
     function touchingGoal() {
       if (secretOpen && secretDoor && overlaps(p.x, p.y, secretDoor)) return true;
-      return doorOpen() && overlaps(p.x, p.y, goal);
+      return !!goal && doorOpen() && overlaps(p.x, p.y, goal);
     }
 
     /* ================= sword & the red stickman ================= */
@@ -1724,6 +1819,7 @@
       if (p.dead) {
         p.deadT += dt;
         updateCombat(dt);
+        updateDrops(dt);
         if ((p.deadT > 0.6 && piecesSettled()) || p.deadT >= 2.5) respawn();
         return;
       }
@@ -1804,6 +1900,12 @@
       move(dt);
       animate(dt);
       updateCombat(dt);
+      updateDrops(dt);
+      if (trap && trap.opening) trap.open = Math.min(1, trap.open + dt / 0.45);
+      /* down the trapdoor: on to the underground */
+      if (trap && trap.opening && p.y > trap.y + 70 && p.x > trap.x - 4 && p.x < trap.x + trap.w + 4) {
+        enterLevel(level + 1); updateCamera(dt); return;
+      }
       if (p.dead) { updateCamera(dt); return; }
       if (touchingSpike() || p.y >= PIT) die();
       else if (touchingGoal()) reachGoal();
@@ -1888,7 +1990,11 @@
       ctx.restore();
     }
 
+    /* a repeatable 0..1 random number for a spot in the world */
+    function hash(n) { var v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }
+
     function drawBackground() {
+      if (LEVELS[level].cave) { drawCaveBackground(); return; }
       ctx.fillStyle = '#0a0e27';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       /* faint parallax grid */
@@ -1904,17 +2010,45 @@
       ctx.restore();
     }
 
-    function drawLevel() {
-      var i, s;
+    /* underground: dark earth, with clumps of dirt and roots further back */
+    function drawCaveBackground() {
+      ctx.fillStyle = '#120a06';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.save();
-      ctx.shadowColor = '#4e7fff'; ctx.shadowBlur = 10;
-      ctx.fillStyle = '#121a3a'; ctx.strokeStyle = '#4e7fff'; ctx.lineWidth = 2.5;
+      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+      var off = cam.x * 0.4, cell = 140, c0 = Math.floor(off / cell) - 1, i, j;
+      for (i = c0; i < c0 + vw / cell + 3; i++) {
+        for (j = 0; j < 4; j++) {
+          var h = hash(i * 9 + j), bx = i * cell + hash(i * 9 + j + 3) * cell - off, by = 60 + hash(i * 9 + j + 5) * 640;
+          ctx.fillStyle = 'rgba(150,95,50,' + (0.05 + 0.06 * h) + ')';
+          ctx.beginPath(); ctx.ellipse(bx, by, 14 + 34 * h, 8 + 18 * h, h * 3, 0, Math.PI * 2); ctx.fill();
+        }
+        /* roots hanging down the back wall */
+        if (hash(i * 5 + 1) < 0.5) {
+          var rx = i * cell + 40 - off, rl = 80 + hash(i * 5 + 2) * 200;
+          ctx.strokeStyle = 'rgba(185,119,58,0.13)'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(rx, 0);
+          for (var y = 0; y <= rl; y += 20) ctx.lineTo(rx + Math.sin(y * 0.05 + i) * 10, y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawLevel() {
+      var i, s, cave = LEVELS[level].cave;
+      ctx.save();
+      drawDrops();
+      ctx.shadowColor = cave ? '#b9773a' : '#4e7fff'; ctx.shadowBlur = 10;
+      ctx.fillStyle = cave ? '#24160c' : '#121a3a'; ctx.strokeStyle = cave ? '#b9773a' : '#4e7fff'; ctx.lineWidth = 2.5;
       for (i = 2; i < solids.length; i++) {
         s = solids[i];
         if (s.x > cam.x + vw + 20 || s.x + s.w < cam.x - 20) continue;
+        if (s.trap) continue;   /* the trapdoor lid draws itself */
         ctx.fillRect(s.x, s.y, s.w, s.h);
         ctx.strokeRect(s.x, s.y, s.w, s.h);
       }
+      if (cave) drawDirt();
       ctx.shadowColor = '#ff4e6a';
       ctx.fillStyle = '#1e0c1a'; ctx.strokeStyle = '#ff4e6a';
       ctx.lineJoin = 'round';
@@ -1928,6 +2062,8 @@
         ctx.closePath();
         ctx.fill(); ctx.stroke();
       }
+
+      if (trap) drawTrapdoor();
 
       /* the exit door (red with a padlock while it's locked) */
       if (goal) drawDoor(goal, doorOpen());
@@ -1954,6 +2090,116 @@
       }
 
       ctx.restore();
+    }
+
+    /* pebbles in the dirt, and roots poking out under the ceiling */
+    function drawDirt() {
+      ctx.save();
+      ctx.shadowBlur = 0;
+      var x0 = cam.x - 20, x1 = cam.x + vw + 20, G2 = 38, i, gx, gy;
+      for (i = 2; i < solids.length; i++) {
+        var s = solids[i];
+        if (s.x > x1 || s.x + s.w < x0) continue;
+        var ax = Math.max(s.x, x0), bx = Math.min(s.x + s.w, x1), ay = Math.max(s.y, -10), by = Math.min(s.y + s.h, VIEW_H + 10);
+        for (gx = Math.floor(ax / G2) * G2; gx < bx; gx += G2) {
+          for (gy = Math.floor(ay / G2) * G2; gy < by; gy += G2) {
+            var h = hash(gx * 0.37 + gy * 1.91);
+            if (h > 0.45) continue;
+            var px = gx + hash(gx + gy * 3) * G2, py = gy + hash(gx * 3 + gy) * G2;
+            if (px < s.x + 5 || px > s.x + s.w - 5 || py < s.y + 5 || py > s.y + s.h - 5) continue;
+            ctx.fillStyle = h < 0.15 ? 'rgba(217,160,102,0.35)' : 'rgba(122,82,48,0.55)';
+            ctx.beginPath(); ctx.ellipse(px, py, 2 + h * 8, 1.5 + h * 5, h * 4, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        if (s.ceil) {
+          ctx.strokeStyle = 'rgba(185,119,58,0.7)'; ctx.lineWidth = 2;
+          for (gx = Math.floor(x0 / 70) * 70; gx < x1; gx += 70) {
+            var r = hash(gx * 0.11);
+            if (r > 0.55) continue;
+            var rx = gx + r * 50, rl = 10 + r * 50;
+            ctx.beginPath(); ctx.moveTo(rx, s.y + s.h);
+            for (var y = 0; y <= rl; y += 8) ctx.lineTo(rx + Math.sin(y * 0.2 + gx) * 4, s.y + s.h + y);
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    /* long spikes in the ceiling; shaking ones wobble harder as they're about to go */
+    function drawDrops() {
+      ctx.save();
+      ctx.lineJoin = 'round';
+      for (var i = 0; i < drops.length; i++) {
+        var d = drops[i];
+        if (d.st === 'gone' || d.x > cam.x + vw + 40 || d.x < cam.x - 40) continue;
+        var ox = d.st === 'shake' ? Math.sin(T * 85 + d.x) * (1.2 + 3 * d.t / DROP_WAIT) : 0;
+        var x = d.x + ox, y = d.y;
+        ctx.shadowColor = '#ff4e6a'; ctx.shadowBlur = d.st === 'shake' ? 16 : 10;
+        ctx.fillStyle = '#1e0c1a'; ctx.strokeStyle = '#ff4e6a'; ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(x - d.w / 2, y); ctx.lineTo(x, y + d.len); ctx.lineTo(x + d.w / 2, y);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(255,78,106,0.45)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x - d.w * 0.12, y + 8); ctx.lineTo(x, y + d.len - 14); ctx.stroke();
+        /* the clump of dirt it's stuck in, until it falls */
+        if (d.st === 'hang' || d.st === 'shake') {
+          ctx.fillStyle = '#24160c'; ctx.strokeStyle = '#b9773a'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.ellipse(x, y + 2, d.w / 2 + 6, 9, 0, 0, Math.PI); ctx.fill(); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    /* the trapdoor: a wooden lid hinged on its right edge; open, it shows
+       the dirt shaft going down */
+    function drawTrapdoor() {
+      var t = trap, cx = t.x + t.w / 2;
+      ctx.save();
+      ctx.shadowBlur = 0;
+      if (t.open > 0) {
+        var gr = ctx.createLinearGradient(0, t.y, 0, VIEW_H + 40);
+        gr.addColorStop(0, '#050302'); gr.addColorStop(1, '#3a2210');
+        ctx.fillStyle = gr;
+        ctx.fillRect(t.x, t.y, t.w, VIEW_H + 40 - t.y);
+        /* dirt walls of the shaft */
+        ctx.fillStyle = '#24160c';
+        ctx.fillRect(t.x, t.y, 10, VIEW_H + 40 - t.y); ctx.fillRect(t.x + t.w - 10, t.y, 10, VIEW_H + 40 - t.y);
+        for (var k = 0; k < 9; k++) {
+          ctx.fillStyle = k % 3 ? 'rgba(122,82,48,0.8)' : 'rgba(217,160,102,0.5)';
+          ctx.beginPath();
+          ctx.ellipse(t.x + 14 + hash(k * 7) * (t.w - 28), t.y + 16 + k * 14, 2 + hash(k) * 4, 1.5 + hash(k + 9) * 2.5, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        /* roots poking out of the walls */
+        ctx.strokeStyle = 'rgba(185,119,58,0.75)'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(t.x + 10, t.y + 30); ctx.quadraticCurveTo(t.x + 22, t.y + 38, t.x + 26, t.y + 52);
+        ctx.moveTo(t.x + t.w - 10, t.y + 62); ctx.quadraticCurveTo(t.x + t.w - 24, t.y + 66, t.x + t.w - 28, t.y + 84);
+        ctx.stroke();
+      }
+      /* the lid */
+      var a = (1 - Math.pow(1 - t.open, 3)) * 1.95;
+      var hx = t.x + t.w, hy = t.y, ux = -Math.cos(a), uy = -Math.sin(a), nx = uy, ny = -ux, L = t.w, th = 12;
+      ctx.shadowColor = '#c98a4b'; ctx.shadowBlur = 8;
+      ctx.fillStyle = '#3a2412'; ctx.strokeStyle = '#c98a4b'; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(hx, hy); ctx.lineTo(hx + ux * L, hy + uy * L);
+      ctx.lineTo(hx + ux * L + nx * th, hy + uy * L + ny * th); ctx.lineTo(hx + nx * th, hy + ny * th);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(201,138,75,0.6)';
+      ctx.beginPath();
+      for (var q = 1; q < 4; q++) {
+        ctx.moveTo(hx + ux * L * q / 4, hy + uy * L * q / 4);
+        ctx.lineTo(hx + ux * L * q / 4 + nx * th, hy + uy * L * q / 4 + ny * th);
+      }
+      ctx.stroke();
+      /* iron ring to pull it by */
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.arc(hx + ux * L * 0.82 - nx * 5, hy + uy * L * 0.82 - ny * 5, 5, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      if (nearTrap()) drawKeyBubble({ x: cx - 18, y: t.y - 140 + Math.sin(T * 3) * 3, w: 36, h: 32 }, 'S', '#c98a4b');
     }
 
     function drawDoor(goal, open) {
@@ -2459,11 +2705,14 @@
         }
       }
       if (npc && npc.J) drawFigure(npc.J, 1, '#4fe08f');
-      if (bubbleShown()) {
-        var b = bubbleBox();
+      if (bubbleShown()) drawKeyBubble(bubbleBox(), 'T', '#4fe08f');
+    }
+
+    /* a speech bubble with a key letter in it */
+    function drawKeyBubble(b, label, color) {
         ctx.save();
-        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#4fe08f'; ctx.lineWidth = 2.5;
-        ctx.shadowColor = '#4fe08f'; ctx.shadowBlur = 10;
+        ctx.fillStyle = '#ffffff'; ctx.strokeStyle = color; ctx.lineWidth = 2.5;
+        ctx.shadowColor = color; ctx.shadowBlur = 10;
         ctx.beginPath();
         ctx.moveTo(b.x + 8, b.y); ctx.lineTo(b.x + b.w - 8, b.y);
         ctx.quadraticCurveTo(b.x + b.w, b.y, b.x + b.w, b.y + 8);
@@ -2480,9 +2729,8 @@
         ctx.fillStyle = '#0a0e27';
         ctx.font = 'bold 20px sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('T', b.x + b.w / 2, b.y + b.h / 2 + 1);
+        ctx.fillText(label, b.x + b.w / 2, b.y + b.h / 2 + 1);
         ctx.restore();
-      }
     }
 
     /* the dialogue box along the bottom of the screen */
@@ -2681,6 +2929,7 @@
       if (e.repeat) return;
       if (UP.indexOf(c) >= 0) p.jumpBuf = 0.13;
       if (c === 'KeyI') p.swingBuf = 0.12;
+      if (DOWN.indexOf(c) >= 0 && nearTrap()) openTrap();
       if (c === 'KeyL' && adminMode && !p.dead) {
         keys = {};
         var anyAlive = false;
