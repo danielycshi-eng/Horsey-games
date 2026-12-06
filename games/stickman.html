@@ -745,7 +745,10 @@
       var swordRoom = 5;
       p.hasSword = level > swordRoom || (level === swordRoom && swordTaken);
       /* the fortress sword: yours for good once you've carried it out */
-      p.bigSword = levelBig || (!!L.cage && bigTaken);
+      /* every level after the raid: the good sword, always */
+      var raidAt = -1;
+      for (var ri = 0; ri < LEVELS.length; ri++) if (LEVELS[ri].raid) raidAt = ri;
+      p.bigSword = levelBig || (!!L.cage && bigTaken) || (raidAt >= 0 && level > raidAt);
       pose = null;
       animate(0);
     }
