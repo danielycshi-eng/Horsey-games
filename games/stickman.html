@@ -1340,8 +1340,14 @@
     function archerPose(e) {
       var th = Math.PI / 2 - e.aim;           /* angle from straight down, forward + */
       var k = e.act === 'draw' ? clamp(e.actT / 0.45, 0, 1) : 0;
+      /* the string hand stays on the arrow's line and slides straight back
+         along it: from the string at rest (8px behind the bow hand) to full
+         draw by the chin. Two-bone reach, elbow tucked underneath. */
+      var reach = LEN.upper + LEN.fore;
+      var d = (reach - 8) - (reach - 16) * k;
+      var bend = Math.acos(clamp(d / reach, -1, 1));
       return { lean: 0.02, tilt: -0.04, lt: 0.32, ls: -0.12, rt: -0.28, rs: -0.4,
-               lu: th, lf: th, ru: th - 0.15 * k, rf: th - 2.7 * k - 0.2 };
+               lu: th, lf: th, ru: th - bend, rf: th + bend };
     }
 
     function fireArrow(e) {
