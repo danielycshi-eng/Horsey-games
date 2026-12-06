@@ -672,7 +672,7 @@
     var trap = null, drops = [], movers = [], DROP_LEN = 120, DROP_W = 28, DROP_WAIT = 0.25, DROP_SINK = 24;
 
     /* ---- counters & the ball ---- */
-    var counters = [], ball = null, BALL_R = 26, RISE = 170;
+    var counters = [], ball = null, BALL_R = 26, COUNTER_SPEED = 170;
 
     function resetBall() {
       var B = LEVELS[level].ball;
@@ -685,7 +685,7 @@
 
     function counterLeft(s) {
       var n = s.n, i;
-      if (standingOn(s)) n--;
+      if (standingOn(s) || (p.onBall && ball && ball.on === s)) n--;
       if (ball && ball.on === s) n--;
       for (i = 0; i < drops.length; i++) if (drops[i].st === 'stuck' && drops[i].on === s) n--;
       return Math.max(0, n);
@@ -697,9 +697,9 @@
         var c = counters[i], was = c.left;
         c.left = counterLeft(c);
         if (c.left === 0 && was > 0) burst(c.x + c.w / 2, c.y + 15, 14, ['#7bffb2', '#ffffff'], 240);
-        var ny = approach(c.y, c.left === 0 ? c.y1 : c.y0, RISE * dt), dy = ny - c.y;
+        var ny = approach(c.y, c.left === 0 ? c.y1 : c.y0, COUNTER_SPEED * dt), dy = ny - c.y;
         if (!dy) continue;
-        if (standingOn(c)) p.y += dy;
+        if (standingOn(c) || (p.onBall && ball && ball.on === c)) p.y += dy;
         if (ball && ball.on === c) ball.y += dy;
         for (var j = 0; j < drops.length; j++) if (drops[j].on === c) drops[j].y += dy;
         c.y = ny;
@@ -741,6 +741,7 @@
       var grounded = resolveBall(b);
       if (grounded) b.vx = approach(b.vx, 0, 150 * dt);
       b.a += b.vx / b.r * dt;
+      p.onBall = false;
       if (!p.dead) {
         var px0 = p.x - PW / 2, px1 = p.x + PW / 2;
         var cx = clamp(b.x, px0, px1), cy = clamp(b.y, p.y - PH, p.y);
@@ -749,7 +750,7 @@
           if (p.y < b.y - b.r * 0.4 && p.vy >= 0) {
             /* landed on top of it: stand on it */
             p.y = b.y - Math.sqrt(Math.max(0, b.r * b.r - dx * dx));
-            p.vy = 0; p.onGround = true; p.airJumps = 1; p.canDash = true;
+            p.vy = 0; p.onGround = true; p.airJumps = 1; p.canDash = true; p.onBall = true;
           } else {
             var dir = b.x >= p.x ? 1 : -1, hx = Math.sqrt(Math.max(0, b.r * b.r - dy * dy));
             b.x = dir > 0 ? px1 + hx : px0 - hx;
@@ -2291,16 +2292,13 @@
       ctx.restore();
     }
 
-    /* counters: a piston under each, and the number on its face
+    /* counters: the number on its face
        (red while it's counting, green at 0) */
     function drawCounters() {
       for (var i = 0; i < counters.length; i++) {
         var c = counters[i], cx = c.x + c.w / 2;
         ctx.save();
         ctx.shadowBlur = 0;
-        ctx.fillStyle = '#1a1f2e'; ctx.strokeStyle = '#6c7a96'; ctx.lineWidth = 2;
-        ctx.fillRect(cx - 10, c.y + c.h, 20, PIT - c.y - c.h);
-        ctx.strokeRect(cx - 10, c.y + c.h, 20, PIT - c.y - c.h);
         var col = c.left === 0 ? '#7bffb2' : '#ff4e6a';
         ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 10;
         ctx.strokeRect(c.x, c.y, c.w, c.h);
