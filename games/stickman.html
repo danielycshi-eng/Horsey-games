@@ -478,7 +478,7 @@
                 [2120, 140, 340], [2440, 160, 470], [2700, 140, 330]],
         lasers: [[2190, 340]] },
 
-      /* level 31: three laser guys up on the platforms and eight sword guys on
+      /* level 31: three laser guys up on the platforms and four sword guys on
          the ground who jump up after you. */
       { w: 4600, goal: [4470, 620], needs: 'clear',
         cols: [[0, 4600, 620]],
@@ -486,7 +486,7 @@
                 [2100, 140, 340], [2420, 160, 470], [2740, 140, 330], [3060, 170, 470], [3380, 140, 340],
                 [3700, 160, 470], [4000, 140, 330]],
         lasers: [[1530, 330], [2810, 330], [4070, 330]],
-        blades: [900, 1250, 1700, 2150, 2600, 3050, 3500, 3950] }
+        blades: [1250, 2150, 3050, 3950] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -1967,7 +1967,7 @@
 
     /* laser: a faint red line tracks you, freezes for 0.3s, then fires bright
        red for 30. Anything solid in the way (a platform) stops it. */
-    var LASER_AIM = 1.1, LASER_LOCK = 0.3, LASER_FIRE = 0.18, LASER_DMG = 5;
+    var LASER_AIM = 1.1, LASER_LOCK = 0.3, LASER_FIRE = 0.18, LASER_DMG = 10;
     /* how far along (0..1) the segment from (x0,y0) by (dx,dy) first enters box b; 2 = never */
     function segHit(x0, y0, dx, dy, b) {
       var t0 = 0, t1 = 1, P = [-dx, dx, -dy, dy], Q = [x0 - b.x, b.x + b.w - x0, y0 - b.y, b.y + b.h - y0];
