@@ -368,7 +368,27 @@
         movers: [[3000, 3500, 600, 100, 2.4], [3600, 4100, 600, 100, 2.4]],
         drops: [730, 1180, 1300, 1820, 2240, 2560, 2800, 3100, 3300, 3500, 3700, 3900, 4235, 4695, 5930],
         counters: [[2180, 120, 620, 260, 2], [5800, 180, 620, 280, 3]],
-        ball: [5420, 620] }
+        ball: [5420, 620] },
+
+      /* level 24: a metal trapdoor, and a red stickman lying hurt on the
+         floor (his leg's broken off). T talks to him, S opens the trapdoor.
+         The pipe under it runs back the way you came... */
+      { w: 1800, cave: true, ceil: 40, pipe: true, injured: [760, 620],
+        trapdoor: [1150, 620, 760],
+        cols: [[0, 1110, 620], [1190, 610, 620]] },
+
+      /* level 25: ...into the fortress cage, where the sword is. They all
+         turn and look at you. Kill every one of them; then the door above
+         the start opens. */
+      { w: 4400, goal: [250, 240], needs: 'clear', raid: true, start: [2380, 620],
+        cage: [2380, 620], apple: [2380, 380], tavern: [2190, 380, 380],
+        cols: [[0, 4400, 620], [360, 160, 240], [3800, 160, 250]],
+        plats: [[200, 160, 240], [150, 100, 495], [0, 100, 370], [560, 110, 500], [690, 100, 375],
+                [1450, 140, 480], [1700, 160, 300], [2000, 140, 500], [2180, 400, 380],
+                [2800, 160, 470], [3300, 160, 470], [3600, 100, 500], [3710, 80, 370],
+                [4000, 100, 500], [4130, 100, 375]],
+        archers: [[440, 240], [1780, 300], [3880, 250]],
+        blades: [900, 1150, 1300, 1900, 2100, 2650, 2900, 3100, 3350, 3550, 4150, 4300] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -402,7 +422,8 @@
       var from = 0;
       for (i = 0; i <= sorted.length; i++) {
         var to = i < sorted.length ? sorted[i][0] : WORLD_W;
-        if (to - from > 4) {
+        var underTrap = L.trapdoor && from >= L.trapdoor[0] - 41 && to <= L.trapdoor[0] + 41;
+        if (to - from > 4 && !underTrap) {
           var nT = Math.max(1, Math.round((to - from) / TOOTH)), tw = (to - from) / nT;
           for (var j = 0; j < nT; j++)
             spikes.push({ x: from + tw * (j + 0.5), y: PIT, w: tw, h: TOOTH, down: false });
@@ -458,7 +479,10 @@
       /* floating platforms (no spikes) */
       var PL = L.plats || [];
       for (i = 0; i < PL.length; i++) solids.push({ x: PL[i][0], y: PL[i][2], w: PL[i][1], h: 18, plat: true });
-      cage = L.cage ? { x: L.cage[0], y: L.cage[1], open: false } : null;
+      /* back in the fortress through the pipe: you arrive inside the cage, already open */
+      cage = L.cage ? { x: L.cage[0], y: L.cage[1], open: !!L.raid } : null;
+      cutscene = L.raid ? { t: 0 } : null;
+      injured = L.injured ? { x: L.injured[0], y: L.injured[1] } : null;
       bigTaken = false;
       npc = L.npc ? { x: L.npc[0], y: L.npc[1], face: -1, pose: null, J: null } : null;
       talk = null; talkDone = false; arrows = [];
@@ -649,7 +673,7 @@
       var swordRoom = 5;
       p.hasSword = level > swordRoom || (level === swordRoom && swordTaken);
       /* the fortress sword: yours for good once you've carried it out */
-      p.bigSword = levelBig || (level === FORT_ROOM && bigTaken);
+      p.bigSword = levelBig || (!!L.cage && bigTaken);
       pose = null;
       animate(0);
     }
@@ -713,6 +737,23 @@
 
     /* ---------------- the trapdoor & the falling ceiling spikes ---------------- */
     var trap = null, drops = [], movers = [], DROP_LEN = 120, DROP_W = 28, DROP_WAIT = 0.25, DROP_SINK = 24;
+
+    /* ---- the hurt red stickman, and the raid ---- */
+    var injured = null, cutscene = null, CUT_T = 4.8;
+    var INJ_LINES = ['They abandonded me here!', 'How could they?', "The base is that way, I don't care",
+                     'Raid them all you want, give them your all!'];
+    function nearInjured() {
+      return !!(injured && !talk && !p.dead && Math.abs(p.x - injured.x) < 200 && Math.abs(p.y - injured.y) < 40);
+    }
+    /* the camera sweeps the fortress while every one of them turns to look at you */
+    function cutsceneCamX() {
+      var c0 = clamp(p.x - vw / 2, 0, WORLD_W - vw), R = WORLD_W - vw;
+      var K = [[0, c0], [1.4, 0], [3.2, R], [4.4, c0], [CUT_T, c0]], t = cutscene.t;
+      for (var i = 1; i < K.length; i++) {
+        if (t <= K[i][0]) return K[i - 1][1] + (K[i][1] - K[i - 1][1]) * smooth((t - K[i - 1][0]) / (K[i][0] - K[i - 1][0]));
+      }
+      return c0;
+    }
 
     /* ---- counters & the ball ---- */
     var counters = [], ball = null, BALL_R = 26, COUNTER_SPEED = 170;
@@ -1109,7 +1150,7 @@
       lines = []; ghosts = []; sparks = [];
       respawn();
       levelTag.textContent = 'Level ' + (n + 1) + ' / ' + LEVELS.length;
-      banner.textContent = 'LEVEL ' + (n + 1);
+      banner.textContent = LEVELS[n].raid ? 'BACK IN THE FORTRESS' : 'LEVEL ' + (n + 1);
       banner.classList.add('show');
       bannerT = 1.8;
     }
@@ -1147,8 +1188,8 @@
 
     /* ================= sword & the red stickman ================= */
     var MAX_HP = 100, SWING_T = 0.32, SWING_CD = 0.3, SWORD_LEN = 44, SWORD_DMG = 10;
-    /* the fortress sword: 15 damage, 25 on a crit, and it reaches further */
-    var BIG_LEN = 60, BIG_DMG = 15, BIG_CRIT = 25, FORT_ROOM = 16;
+    /* the fortress sword: 25 damage, 50 on a crit, and it reaches further */
+    var BIG_LEN = 60, BIG_DMG = 25, BIG_CRIT = 50, FORT_ROOM = 16;
     var cage = null, bigTaken = false, arrows = [], ARROW_DMG = 10, ARCHER_HP = 150;
     var npc = null, talk = null, talkDone = false;
     /* fortress: after 2 deaths the green stickman turns up and a secret
@@ -1972,7 +2013,12 @@
                      lu: 0.15, lf: 0.1, ru: -0.1 + (talk ? 0.9 + 0.25 * gest : 0), rf: -0.05 + (talk ? 1.6 + 0.3 * gest : 0) };
         npc.J = computeJoints(npc.x, npc.y, npc.pose, npc.face, 1);
       }
-      for (i = 0; i < enemies.length; i++) updateEnemy(enemies[i], dt);
+      for (i = 0; i < enemies.length; i++) {
+        if (cutscene && !enemies[i].dead) {
+          enemies[i].face = p.x >= enemies[i].x ? 1 : -1; enemies[i].vx = 0;
+          animateEnemy(enemies[i], dt);
+        } else updateEnemy(enemies[i], dt);
+      }
 
       /* the key he dropped */
       if (keyItem && !p.hasKey) {
@@ -2048,6 +2094,15 @@
       if (p.stun > 0) { p.stun -= dt; dir = 0; p.jumpBuf = 0; p.dashBuf = 0; }
       /* listening to the green stickman: stand still */
       if (talk) { dir = 0; p.jumpBuf = 0; p.dashBuf = 0; p.swingBuf = 0; }
+      /* they're all looking at you: you can't move until it's done */
+      if (cutscene) {
+        dir = 0; p.jumpBuf = 0; p.dashBuf = 0; p.swingBuf = 0;
+        cutscene.t += dt;
+        if (cutscene.t >= CUT_T) {
+          cutscene = null; cam.x = cameraTarget();
+          for (var ce = 0; ce < enemies.length; ce++) if (enemies[ce].kind === 'blade') enemies[ce].mode = 'fight';
+        }
+      }
 
       if (p.swingBuf > 0 && p.hasSword && p.swingT <= 0 && p.swingCool <= 0 && p.stun <= 0) {
         p.swingT = SWING_T; p.swingHit = false; p.swingId = (p.swingId || 0) + 1; p.swingBuf = 0;
@@ -2119,6 +2174,9 @@
       updateCombat(dt);
       updateDrops(dt);
       if (trap && trap.opening) trap.open = Math.min(1, trap.open + dt / 0.45);
+      if (trap && trap.opening && LEVELS[level].pipe && p.y > trap.y + 90 && p.x > trap.x - 4 && p.x < trap.x + trap.w + 4) {
+        enterLevel(level + 1); updateCamera(dt); return;
+      }
       if (p.dead) { updateCamera(dt); return; }
       if (touchingSpike() || p.y >= PIT) die();
       else if (touchingGoal()) reachGoal();
@@ -2154,6 +2212,7 @@
 
     function updateCamera(dt) {
       if (talk && talk.cut) return;   /* looking at the sword */
+      if (cutscene && state === 'play') { cam.x = cutsceneCamX(); return; }
       cam.y += (cameraTargetY() - cam.y) * (1 - Math.exp(-8 * dt));
       if (LEVELS[level].depth) cam.y = clamp(cam.y, p.y - 720, p.y - 120);
       if (state !== 'menu') cam.look += (p.face * LOOK - cam.look) * (1 - Math.exp(-3 * dt));
@@ -2438,6 +2497,7 @@
       ctx.save();
       ctx.shadowBlur = 0;
       var sb = LEVELS[level].trapdoor[2] || VIEW_H + 40;
+      if (LEVELS[level].pipe) { drawPipeTrap(t); return; }
       {
         var gr = ctx.createLinearGradient(0, t.y, 0, sb);
         gr.addColorStop(0, '#050302'); gr.addColorStop(1, '#3a2210');
@@ -2480,6 +2540,40 @@
       ctx.beginPath(); ctx.arc(hx + ux * L * 0.82 - nx * 5, hy + uy * L * 0.82 - ny * 5, 5, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
       if (nearTrap()) drawKeyBubble({ x: cx - 18, y: t.y - 140 + Math.sin(T * 3) * 3, w: 36, h: 32 }, 'S', '#c98a4b');
+    }
+
+    /* a steel hatch over a pipe: the pipe drops down, then turns back the way you came */
+    function drawPipeTrap(t) {
+      var cx = t.x + t.w / 2, pr = t.w / 2;
+      ctx.lineCap = 'butt';
+      /* the pipe, cut away through the floor */
+      ctx.strokeStyle = '#9aa7bd'; ctx.shadowColor = '#9aa7bd'; ctx.shadowBlur = 6; ctx.lineWidth = t.w + 10;
+      ctx.beginPath(); ctx.moveTo(cx, t.y); ctx.lineTo(cx, t.y + 60);
+      ctx.quadraticCurveTo(cx, t.y + 110, cx - 60, t.y + 110); ctx.lineTo(cx - 520, t.y + 110); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.strokeStyle = '#07080c'; ctx.lineWidth = t.w - 6;
+      ctx.beginPath(); ctx.moveTo(cx, t.y); ctx.lineTo(cx, t.y + 60);
+      ctx.quadraticCurveTo(cx, t.y + 110, cx - 60, t.y + 110); ctx.lineTo(cx - 520, t.y + 110); ctx.stroke();
+      ctx.strokeStyle = 'rgba(154,167,189,0.5)'; ctx.lineWidth = 3;
+      for (var b = 0; b < 5; b++) {
+        var bx = cx - 120 - b * 90;
+        ctx.beginPath(); ctx.moveTo(bx, t.y + 110 - pr - 4); ctx.lineTo(bx, t.y + 110 + pr + 4); ctx.stroke();
+      }
+      /* the steel lid */
+      var a = (1 - Math.pow(1 - t.open, 3)) * 1.95;
+      var hx = t.x + t.w, hy = t.y, ux = -Math.cos(a), uy = -Math.sin(a), nx = uy, ny = -ux, L = t.w, th = 10;
+      ctx.shadowColor = '#9aa7bd'; ctx.shadowBlur = 8;
+      ctx.fillStyle = '#2a2f3a'; ctx.strokeStyle = '#c9d3e6'; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(hx, hy); ctx.lineTo(hx + ux * L, hy + uy * L);
+      ctx.lineTo(hx + ux * L + nx * th, hy + uy * L + ny * th); ctx.lineTo(hx + nx * th, hy + ny * th);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0; ctx.fillStyle = '#c9d3e6';
+      for (var r = 0; r < 4; r++) {
+        var f = (r + 0.5) / 4;
+        ctx.beginPath(); ctx.arc(hx + ux * L * f + nx * th / 2, hy + uy * L * f + ny * th / 2, 1.8, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();   /* closes drawTrapdoor's save */
+      if (nearTrap()) drawKeyBubble({ x: cx - 18, y: t.y - 140 + Math.sin(T * 3) * 3, w: 36, h: 32 }, 'S', '#9aa7bd');
     }
 
     function drawDoor(goal, open) {
@@ -2987,6 +3081,18 @@
         }
       }
       if (npc && npc.J) drawFigure(npc.J, 1, '#4fe08f');
+      if (injured) drawInjured();
+      /* the raid: a "!" over every one of them while they stare at you */
+      if (cutscene && cutscene.t > 0.25) {
+        ctx.save();
+        ctx.font = 'bold 30px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.fillStyle = '#ffffff'; ctx.shadowColor = RED; ctx.shadowBlur = 12;
+        for (var ex = 0; ex < enemies.length; ex++) {
+          var en = enemies[ex];
+          if (!en.dead && en.J) ctx.fillText('!', en.J.head.x, en.J.head.y - 18 - Math.abs(Math.sin(T * 6 + ex)) * 4);
+        }
+        ctx.restore();
+      }
       if (bubbleShown()) drawKeyBubble(bubbleBox(), 'T', '#4fe08f');
     }
 
@@ -3015,14 +3121,32 @@
         ctx.restore();
     }
 
+    /* the red stickman lying on his back; his right shin has come off and lies beside him */
+    function drawInjured() {
+      var x = injured.x, g = injured.y, br = Math.sin(T * 2.4) * 1.2;
+      var head = { x: x - 62, y: g - 12 }, neck = { x: x - 44, y: g - 8 - br }, hip = { x: x, y: g - 6 };
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      drawLimb([hip, neck], RED);
+      drawLimb([neck, { x: x - 30, y: g - 4 }, { x: x - 12, y: g - 5 }], RED);          /* arm on the floor */
+      drawLimb([neck, { x: x - 24, y: g - 26 - br }, { x: x + 4, y: g - 22 }], RED);   /* arm reaching for the leg */
+      drawLimb([hip, { x: x + 24, y: g - 22 }, { x: x + 48, y: g - 4 }], RED);          /* good leg, knee up */
+      drawLimb([hip, { x: x + 26, y: g - 7 }], RED);                                    /* broken leg: just the thigh */
+      drawLimb([{ x: x + 50, y: g - 3 }, { x: x + 74, y: g - 7 }], RED);                /* the shin, off on its own */
+      drawHead(head.x, head.y, RED);
+      ctx.restore();
+      if (nearInjured()) drawKeyBubble({ x: head.x - 18, y: g - 92 + Math.sin(T * 3) * 3, w: 36, h: 32 }, 'T', RED);
+    }
+
     /* the dialogue box along the bottom of the screen */
     function drawTalkBox() {
       var W = canvas.width / dpr, H = canvas.height / dpr;
       var bw = Math.min(720, W - 32), bh = 96, bx = (W - bw) / 2, by = H - bh - 24;
       ctx.save();
       ctx.fillStyle = 'rgba(8,12,32,0.92)';
-      ctx.strokeStyle = '#4fe08f'; ctx.lineWidth = 3;
-      ctx.shadowColor = '#4fe08f'; ctx.shadowBlur = 12;
+      var tc = talk.color || '#4fe08f';
+      ctx.strokeStyle = tc; ctx.lineWidth = 3;
+      ctx.shadowColor = tc; ctx.shadowBlur = 12;
       ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
       ctx.shadowBlur = 0;
       var line = talk.lines[talk.i].slice(0, Math.floor(talk.shown));
@@ -3209,6 +3333,10 @@
         talkAgain();
         return;
       }
+      if (c === 'KeyT' && !e.repeat && nearInjured()) {
+        startTalk(INJ_LINES); talk.color = RED;
+        return;
+      }
       keys[c] = true;
       if (e.repeat) return;
       if (UP.indexOf(c) >= 0) p.jumpBuf = 0.13;
@@ -3219,7 +3347,7 @@
         var anyAlive = false;
         for (var ei = 0; ei < enemies.length; ei++) if (!enemies[ei].dead) anyAlive = true;
         /* fortress: L kills everyone (so you can see what happens) */
-        if (LEVELS[level].fortress && anyAlive) {
+        if ((LEVELS[level].fortress || LEVELS[level].raid) && anyAlive) {
           for (ei = 0; ei < enemies.length; ei++) if (!enemies[ei].dead) killEnemy(enemies[ei]);
         } else skipLevel();
       }
