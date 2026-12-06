@@ -495,7 +495,7 @@
       var PL = L.plats || [];
       for (i = 0; i < PL.length; i++) solids.push({ x: PL[i][0], y: PL[i][2], w: PL[i][1], h: 18, plat: true });
       /* back in the fortress through the pipe: you arrive inside the cage, already open */
-      cage = L.cage ? { x: L.cage[0], y: L.cage[1], open: !!L.raid } : null;
+      cage = L.cage ? { x: L.cage[0], y: L.cage[1], open: false } : null;
       cutscene = null; asc = null; raidOn = false;
       injured = L.injured ? { x: L.injured[0], y: L.injured[1] } : null;
       bigTaken = false;
@@ -783,6 +783,7 @@
         p.y = Math.max(cage.y, p.y - 150 * dt); asc.dist += 150 * dt;
         if (p.y <= cage.y) {
           asc.ph = 'top'; asc.t = 0;
+          cage.open = true;   /* you're inside it: the sword's yours */
           solids.push({ x: PP.hatch[0], y: cage.y, w: PP.hatch[1] - PP.hatch[0], h: PP.top - cage.y, hatch: true });
         }
       } else {
@@ -3327,7 +3328,9 @@
        far-off look at the sword in level 16 */
     function drawScenery() {
       var L = LEVELS[level];
-      if (cage) drawCage(cage.x, cage.y, cage.open, !bigTaken);
+      /* the raid: the cage stays shut around the sword until you take it, then it's gone */
+      if (cage && LEVELS[level].raid) { if (!bigTaken) drawCage(cage.x, cage.y, false, true); }
+      else if (cage) drawCage(cage.x, cage.y, cage.open, !bigTaken);
       if (L.preview) {
         var vx0 = L.preview[0], vy0 = L.preview[1];
         drawCage(vx0, vy0, false, true);
