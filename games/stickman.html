@@ -325,7 +325,50 @@
         spikes: [[950, 620], [2470, 620], [3450, 620], [3590, 620]],
         drops: [300, 450, 670, 870, 1040, 1270, 1520, 2250, 2400, 2550, 2830, 3380, 3520, 3660, 4150],
         counters: [[1700, 160, 600, 300, 1], [2780, 220, 600, 300, 2], [3900, 300, 620, 300, 3]],
-        ball: [3780, 620] }
+        ball: [3780, 620] },
+
+      /* level 21: a bit of everything. Ceiling spikes, a moving platform
+         over a pit, a spike run, a 2-counter you get to 0 with the ball
+         (roll it on, it stops against the wall, stand on it), a slab to
+         walk under, then a double jump to a pillar. */
+      { w: 4700, goal: [4600, 620], cave: true, ceil: 40,
+        cols: [[0, 450, 620], [800, 200, 560], [1800, 700, 620], [2700, 300, 300],
+               [3000, 300, 620], [3780, 120, 620], [4200, 500, 620]],
+        spikes: [[1950, 620], [2080, 620]],
+        slabs: [[3080, 140, 500]],
+        movers: [[1100, 1700, 600, 130, 3.4]],
+        drops: [300, 900, 1880, 2015, 2150, 3840, 4300, 4420],
+        counters: [[2500, 200, 620, 300, 2]],
+        ball: [2350, 620] },
+
+      /* level 22: harder. A moving platform to a small pillar, a 2-counter
+         with a spike over its left end, a spike run under falling spikes,
+         two moving platforms under a row of ceiling spikes, then the
+         3-counter: drop its spike, roll the ball on, stand on it. */
+      { w: 5650, goal: [5550, 620], cave: true, ceil: 30,
+        cols: [[0, 400, 620], [1080, 90, 540], [1550, 300, 620], [2070, 260, 280], [2330, 520, 620],
+               [4150, 600, 620], [4950, 300, 300], [5250, 400, 620]],
+        spikes: [[1700, 620], [2470, 620], [2670, 620]],
+        movers: [[480, 1000, 600, 110, 3.0], [2950, 3450, 600, 110, 3.0], [3550, 4050, 600, 110, 3.0]],
+        drops: [1125, 1600, 1790, 1900, 2420, 2520, 2620, 2720, 2820, 3050, 3250, 3450, 3650, 3850, 4900],
+        counters: [[1850, 220, 600, 280, 2], [4750, 200, 620, 300, 3]],
+        ball: [4300, 620] },
+
+      /* level 23: very hard. Double jumps onto 60-wide pillars with a
+         ceiling spike over each (land and go), a dash gap, a narrow
+         2-counter whose spike hangs over its middle (stand on an edge),
+         a slab, two fast narrow moving platforms under falling spikes,
+         two more pillars, another dash gap, and the 3-counter with the ball. */
+      { w: 6700, goal: [6600, 620], cave: true, ceil: 10,
+        cols: [[0, 300, 620], [700, 60, 620], [1150, 60, 560], [1780, 120, 620], [2300, 200, 260],
+               [2500, 400, 620], [4200, 70, 600], [4660, 70, 560], [5300, 500, 620], [5980, 300, 280],
+               [6280, 420, 620]],
+        spikes: [[2860, 620]],
+        slabs: [[2600, 160, 500]],
+        movers: [[3000, 3500, 600, 100, 2.4], [3600, 4100, 600, 100, 2.4]],
+        drops: [730, 1180, 1300, 1820, 2240, 2560, 2800, 3100, 3300, 3500, 3700, 3900, 4235, 4695, 5930],
+        counters: [[2180, 120, 620, 260, 2], [5800, 180, 620, 280, 3]],
+        ball: [5420, 620] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
