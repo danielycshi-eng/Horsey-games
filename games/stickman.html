@@ -818,7 +818,7 @@
       return { lean: 0.05, tilt: 0.1, lu: 2.95, lf: 3.1, ru: 3.05, rf: 3.15,
                lt: -0.4 + 0.08 * w, ls: -0.55 + 0.1 * w, rt: -0.25 - 0.08 * w, rs: -0.4 - 0.1 * w };
     }
-    var BELT_V = 1800;
+    var BELT_V = 1800, BELT_SLOW = 50, beltOff = 0;
 
     var INJ_LINES = ['They abandonded me here!', 'How could they?', "The base is that way, I don't care",
                      'Raid them all you want, give them your all!'];
@@ -2167,6 +2167,7 @@
 
       updateMovers(dt);
       updateCounters(dt);
+      beltOff += (p.belt ? BELT_V : BELT_SLOW) * dt;
       if (asc) {
         updateAscend(dt);
         animate(dt);
@@ -2179,10 +2180,6 @@
         var CV = LEVELS[level].conveyor;
         p.x -= BELT_V * dt; p.vx = 0; p.vy = 0; p.face = -1; p.onGround = false;
         p.y = LEVELS[level].pipe.top + PH;
-        if (Math.random() < 0.7) zoomLine(90);
-        if (joints && Math.random() < 0.5)
-          sparks.push({ x: joints.lh.x, y: LEVELS[level].pipe.top + 18, vx: 200 + Math.random() * 300, vy: Math.random() * 120,
-                        life: 0.35, max: 0.35, c: Math.random() < 0.5 ? '#ffd166' : '#ffffff' });
         if (p.x <= CV[0] || held(DOWN)) { p.belt = false; p.vx = -260; }
         else { animate(dt); updateCombat(dt); updateCamera(dt); return; }
       }
@@ -2774,28 +2771,28 @@
         for (var ry = ly0 + 14; ry < bot; ry += 26) { ctx.moveTo(H[0] + 16, ry); ctx.lineTo(H[1] - 16, ry); }
         ctx.stroke();
       }
-      /* the conveyor along the ceiling: a steel track, spinning rollers, and a
-         glowing hazard-striped belt racing left */
+      /* the conveyor along the ceiling: a steel track, rollers, and arrows
+         creeping left; once you grab on it races, moving with you */
       var CV = LEVELS[level].conveyor;
       if (CV) {
         var bx0 = Math.max(CV[0], cam.x - 40), bx1 = Math.min(CV[1], cam.x + vw + 40);
         if (bx0 < bx1) {
-          var off = (T * BELT_V) % 48, rot = -T * BELT_V / 9, bh = 18;
+          var off = beltOff % 60, rot = -beltOff / 9, bh = 18;
           /* track housing */
           ctx.fillStyle = '#1a1f2e'; ctx.fillRect(bx0, top, bx1 - bx0, bh + 6);
           /* the belt: stripes moving left, clipped to the band */
           ctx.save();
           ctx.beginPath(); ctx.rect(bx0, top + 4, bx1 - bx0, bh - 4); ctx.clip();
           ctx.fillStyle = '#111317'; ctx.fillRect(bx0, top + 4, bx1 - bx0, bh - 4);
-          ctx.fillStyle = '#ffb21f';
-          for (var sx = Math.floor(bx0 / 48) * 48 - off; sx < bx1 + 48; sx += 48) {
-            ctx.beginPath();
-            ctx.moveTo(sx, top + bh); ctx.lineTo(sx + 14, top + 4); ctx.lineTo(sx + 30, top + 4); ctx.lineTo(sx + 16, top + bh);
-            ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = '#ffb21f'; ctx.lineWidth = 3; ctx.lineJoin = 'miter';
+          ctx.beginPath();
+          for (var sx = Math.floor(bx0 / 60) * 60 - off; sx < bx1 + 60; sx += 60) {
+            ctx.moveTo(sx + 9, top + 6); ctx.lineTo(sx, top + 11); ctx.lineTo(sx + 9, top + 16);
           }
+          ctx.stroke();
           ctx.restore();
           /* glowing edges */
-          ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.shadowColor = '#ff9d1f'; ctx.shadowBlur = 14;
+          ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.shadowColor = '#ff9d1f'; ctx.shadowBlur = 6;
           ctx.beginPath();
           ctx.moveTo(bx0, top + 4); ctx.lineTo(bx1, top + 4);
           ctx.moveTo(bx0, top + bh); ctx.lineTo(bx1, top + bh);
