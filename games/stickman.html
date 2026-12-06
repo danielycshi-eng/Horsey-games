@@ -373,9 +373,14 @@
       /* level 24: a metal trapdoor, and a red stickman lying hurt on the
          floor (his leg's broken off). T talks to him, S opens the trapdoor.
          The pipe under it runs back the way you came... */
-      { w: 1800, cave: true, ceil: 40, pipe: true, injured: [760, 620],
-        trapdoor: [1150, 620, 760],
-        cols: [[0, 1110, 620], [1190, 610, 620]] },
+      /* The pipe is real: drop down the shaft (the camera follows), walk
+         left along it (inside 770..900), and drop out of the hole at its
+         far end (x 200..280) into the fortress. */
+      { w: 1800, cave: true, ceil: 40, pipe: [200, 280], pipeOut: 1000, injured: [760, 620],
+        depth: 280, pit: 1400, start: [120, 620], trapdoor: [1150, 620, 900],
+        blocks: [[0, -1000, 1800, 1040, true], [0, 620, 1110, 150], [1190, 620, 610, 280],
+                 [280, 900, 1520, 500], [0, 770, 200, 630]],
+        cols: [] },
 
       /* level 25: ...into the fortress cage, where the sword is. They all
          turn and look at you. Kill every one of them; then the door above
@@ -1150,9 +1155,9 @@
       lines = []; ghosts = []; sparks = [];
       respawn();
       levelTag.textContent = 'Level ' + (n + 1) + ' / ' + LEVELS.length;
-      banner.textContent = LEVELS[n].raid ? 'BACK IN THE FORTRESS' : 'LEVEL ' + (n + 1);
-      banner.classList.add('show');
-      bannerT = 1.8;
+      banner.textContent = 'LEVEL ' + (n + 1);
+      if (LEVELS[n].raid) { banner.classList.remove('show'); bannerT = 0; }
+      else { banner.classList.add('show'); bannerT = 1.8; }
     }
 
     /* admin: L jumps straight to the next level (or the win screen) */
@@ -2174,7 +2179,7 @@
       updateCombat(dt);
       updateDrops(dt);
       if (trap && trap.opening) trap.open = Math.min(1, trap.open + dt / 0.45);
-      if (trap && trap.opening && LEVELS[level].pipe && p.y > trap.y + 90 && p.x > trap.x - 4 && p.x < trap.x + trap.w + 4) {
+      if (LEVELS[level].pipe && p.y > LEVELS[level].pipeOut) {
         enterLevel(level + 1); updateCamera(dt); return;
       }
       if (p.dead) { updateCamera(dt); return; }
@@ -2319,7 +2324,7 @@
     /* the underground half of a two-floor room: dark earth behind everything below the ceiling */
     function drawCaveWorld() {
       var L = LEVELS[level];
-      if (!L.depth) return;
+      if (!L.depth || !L.caveTop) return;
       var top = L.caveTop, bot = PIT + 600;
       if (cam.y + VIEW_H < top) return;
       ctx.save();
@@ -2545,19 +2550,22 @@
     /* a steel hatch over a pipe: the pipe drops down, then turns back the way you came */
     function drawPipeTrap(t) {
       var cx = t.x + t.w / 2, pr = t.w / 2;
-      ctx.lineCap = 'butt';
-      /* the pipe, cut away through the floor */
-      ctx.strokeStyle = '#9aa7bd'; ctx.shadowColor = '#9aa7bd'; ctx.shadowBlur = 6; ctx.lineWidth = t.w + 10;
-      ctx.beginPath(); ctx.moveTo(cx, t.y); ctx.lineTo(cx, t.y + 60);
-      ctx.quadraticCurveTo(cx, t.y + 110, cx - 60, t.y + 110); ctx.lineTo(cx - 520, t.y + 110); ctx.stroke();
-      ctx.shadowBlur = 0; ctx.strokeStyle = '#07080c'; ctx.lineWidth = t.w - 6;
-      ctx.beginPath(); ctx.moveTo(cx, t.y); ctx.lineTo(cx, t.y + 60);
-      ctx.quadraticCurveTo(cx, t.y + 110, cx - 60, t.y + 110); ctx.lineTo(cx - 520, t.y + 110); ctx.stroke();
-      ctx.strokeStyle = 'rgba(154,167,189,0.5)'; ctx.lineWidth = 3;
-      for (var b = 0; b < 5; b++) {
-        var bx = cx - 120 - b * 90;
-        ctx.beginPath(); ctx.moveTo(bx, t.y + 110 - pr - 4); ctx.lineTo(bx, t.y + 110 + pr + 4); ctx.stroke();
-      }
+      var PP = LEVELS[level].pipe, top = 770, bot = 900, x0 = PP[0], x1 = t.x + t.w;
+      /* inside the pipe: dark, with steel walls and ribs */
+      ctx.fillStyle = '#07080c';
+      ctx.fillRect(t.x, t.y, t.w, top - t.y);
+      ctx.fillRect(x0, top, x1 - x0, bot - top);
+      ctx.fillRect(PP[0], bot, PP[1] - PP[0], 140);
+      ctx.strokeStyle = '#c9d3e6'; ctx.shadowColor = '#9aa7bd'; ctx.shadowBlur = 8; ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(t.x, t.y); ctx.lineTo(t.x, top); ctx.lineTo(x0, top); ctx.lineTo(x0, bot + 140);   /* left wall of the shaft, pipe roof, end wall */
+      ctx.moveTo(x1, t.y); ctx.lineTo(x1, bot); ctx.lineTo(PP[1], bot); ctx.lineTo(PP[1], bot + 140); /* right wall, pipe floor, edge of the hole */
+      ctx.stroke();
+      ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(154,167,189,0.35)'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (var bx = x1 - 110; bx > x0 + 40; bx -= 110) { ctx.moveTo(bx, top); ctx.lineTo(bx, bot); }
+      for (var by = t.y + 40; by < top; by += 50) { ctx.moveTo(t.x, by); ctx.lineTo(x1, by); }
+      ctx.stroke();
       /* the steel lid */
       var a = (1 - Math.pow(1 - t.open, 3)) * 1.95;
       var hx = t.x + t.w, hy = t.y, ux = -Math.cos(a), uy = -Math.sin(a), nx = uy, ny = -ux, L = t.w, th = 10;
