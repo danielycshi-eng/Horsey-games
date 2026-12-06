@@ -307,7 +307,25 @@
         movers: [[440, 940, 600, 110, 4.0], [1040, 1540, 600, 110, 4.0], [1640, 2140, 600, 110, 4.0],
                  [2240, 2740, 600, 110, 4.0], [2840, 3340, 600, 110, 4.0]],
         drops: [480, 610, 740, 870, 1000, 1130, 1260, 1390, 1520, 1650, 1780, 1910, 2040, 2170,
-                2300, 2430, 2560, 2690, 2820, 2950, 3080, 3210, 3340, 3520, 3660] }
+                2300, 2430, 2560, 2690, 2820, 2950, 3080, 3210, 3340, 3520, 3660] },
+
+      /* level 20: underground platforming with ceiling spikes, and counters:
+         platforms with a red number. Everything resting on one takes 1 off
+         it (you, a ceiling spike stuck in it, the ball). At 0 the number
+         goes green and it rises to the top of the wall beside it; take
+         something off and it sinks back down.
+           counter 1: just stand on it.
+           counter 2: a spike hangs over its left end - get it to drop
+                      (dodge right), then you + the spike = 0.
+           counter 3: drop its spike, roll the ball on, stand on it.
+         counters: [x, w, low y, high y, number]   ball: [x, y]          */
+      { w: 5100, goal: [4980, 620], cave: true, ceil: 40,
+        cols: [[0, 520, 620], [820, 260, 620], [1460, 120, 620], [1860, 300, 300], [2160, 500, 620],
+               [3000, 300, 300], [3300, 600, 620], [4200, 300, 300], [4500, 600, 620]],
+        spikes: [[950, 620], [2470, 620], [3450, 620], [3590, 620]],
+        drops: [300, 450, 670, 870, 1040, 1270, 1520, 2250, 2400, 2550, 2830, 3380, 3520, 3660, 4150],
+        counters: [[1700, 160, 600, 300, 1], [2780, 220, 600, 300, 2], [3900, 300, 620, 300, 3]],
+        ball: [3780, 620] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -379,6 +397,15 @@
         solids.push({ x: trap.x, y: trap.y, w: trap.w, h: 18, trap: true });
       }
       resetDrops();
+      /* counters: platforms with a number */
+      counters = [];
+      var CT = L.counters || [];
+      for (i = 0; i < CT.length; i++) {
+        var ct = { x: CT[i][0], y: CT[i][2], w: CT[i][1], h: 30, counter: true,
+                   y0: CT[i][2], y1: CT[i][3], n: CT[i][4], left: CT[i][4] };
+        solids.push(ct); counters.push(ct);
+      }
+      resetBall();
       START_X = L.start ? L.start[0] : L.cols[0][0] + 120;
       START_Y = L.start ? L.start[1] : L.cols[0][2];
       pedestal = L.pedestal ? { x: L.pedestal[0], y: L.pedestal[1] } : null;
@@ -644,6 +671,103 @@
     /* ---------------- the trapdoor & the falling ceiling spikes ---------------- */
     var trap = null, drops = [], movers = [], DROP_LEN = 120, DROP_W = 28, DROP_WAIT = 0.25, DROP_SINK = 24;
 
+    /* ---- counters & the ball ---- */
+    var counters = [], ball = null, BALL_R = 26, RISE = 170;
+
+    function resetBall() {
+      var B = LEVELS[level].ball;
+      ball = B ? { x: B[0], y: B[1] - BALL_R, vx: 0, vy: 0, r: BALL_R, a: 0, on: null, hx: B[0], hy: B[1] - BALL_R } : null;
+    }
+
+    function standingOn(s) {
+      return !p.dead && p.onGround && Math.abs(p.y - s.y) < 2 && p.x + PW / 2 > s.x && p.x - PW / 2 < s.x + s.w;
+    }
+
+    function counterLeft(s) {
+      var n = s.n, i;
+      if (standingOn(s)) n--;
+      if (ball && ball.on === s) n--;
+      for (i = 0; i < drops.length; i++) if (drops[i].st === 'stuck' && drops[i].on === s) n--;
+      return Math.max(0, n);
+    }
+
+    /* at 0 it rises to the top; otherwise it sinks back. Whatever's on it rides along. */
+    function updateCounters(dt) {
+      for (var i = 0; i < counters.length; i++) {
+        var c = counters[i], was = c.left;
+        c.left = counterLeft(c);
+        if (c.left === 0 && was > 0) burst(c.x + c.w / 2, c.y + 15, 14, ['#7bffb2', '#ffffff'], 240);
+        var ny = approach(c.y, c.left === 0 ? c.y1 : c.y0, RISE * dt), dy = ny - c.y;
+        if (!dy) continue;
+        if (standingOn(c)) p.y += dy;
+        if (ball && ball.on === c) ball.y += dy;
+        for (var j = 0; j < drops.length; j++) if (drops[j].on === c) drops[j].y += dy;
+        c.y = ny;
+      }
+    }
+
+    /* push the ball out of every solid (and stuck spikes); returns true if it's resting on something */
+    function resolveBall(b) {
+      var boxes = solids.slice(), i, k, grounded = false;
+      for (i = 0; i < drops.length; i++) if (drops[i].st === 'stuck') boxes.push(dropBox(drops[i]));
+      for (k = 0; k < 2; k++) {
+        for (i = 0; i < boxes.length; i++) {
+          var s = boxes[i];
+          var cx = clamp(b.x, s.x, s.x + s.w), cy = clamp(b.y, s.y, s.y + s.h);
+          var dx = b.x - cx, dy = b.y - cy, d2 = dx * dx + dy * dy;
+          if (d2 >= b.r * b.r) continue;
+          var d = Math.sqrt(d2), nx, ny, pen;
+          if (d < 0.001) { nx = 0; ny = -1; pen = b.y - s.y + b.r; }
+          else { nx = dx / d; ny = dy / d; pen = b.r - d; }
+          b.x += nx * pen; b.y += ny * pen;
+          var vn = b.vx * nx + b.vy * ny;
+          if (vn < 0) {
+            var e = vn < -250 ? 0.35 : 0;
+            b.vx -= (1 + e) * vn * nx; b.vy -= (1 + e) * vn * ny;
+          }
+          if (ny < -0.6) { grounded = true; if (s.counter) b.on = s; }
+        }
+      }
+      return grounded;
+    }
+
+    /* a real ball: gravity, bounces, rolls, and you push it by walking into it */
+    function updateBall(dt) {
+      var b = ball;
+      if (!b) return;
+      b.vy = Math.min(b.vy + G * dt, 1400);
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      b.on = null;
+      var grounded = resolveBall(b);
+      if (grounded) b.vx = approach(b.vx, 0, 150 * dt);
+      b.a += b.vx / b.r * dt;
+      if (!p.dead) {
+        var px0 = p.x - PW / 2, px1 = p.x + PW / 2;
+        var cx = clamp(b.x, px0, px1), cy = clamp(b.y, p.y - PH, p.y);
+        var dx = b.x - cx, dy = b.y - cy;
+        if (dx * dx + dy * dy < b.r * b.r) {
+          if (p.y < b.y - b.r * 0.4 && p.vy >= 0) {
+            /* landed on top of it: stand on it */
+            p.y = b.y - Math.sqrt(Math.max(0, b.r * b.r - dx * dx));
+            p.vy = 0; p.onGround = true; p.airJumps = 1; p.canDash = true;
+          } else {
+            var dir = b.x >= p.x ? 1 : -1, hx = Math.sqrt(Math.max(0, b.r * b.r - dy * dy));
+            b.x = dir > 0 ? px1 + hx : px0 - hx;
+            if (p.vx * dir > 0) b.vx = dir * Math.max(Math.abs(b.vx), Math.abs(p.vx));
+            resolveBall(b);
+            /* jammed against a wall: then it pushes you back instead */
+            var gap = Math.abs(b.x - p.x) - (PW / 2 + hx);
+            if (gap < -0.5) { p.x = b.x - dir * (PW / 2 + hx); p.vx = 0; }
+          }
+        }
+      }
+      /* off into the pit: it comes back where it started */
+      if (b.y > PIT + 60) {
+        b.x = b.hx; b.y = b.hy; b.vx = 0; b.vy = 0;
+        burst(b.x, b.y, 14, ['#ffd166', '#ffffff'], 240);
+      }
+    }
+
     /* slide the moving platforms; you ride along if you're standing on one */
     function updateMovers(dt) {
       for (var i = 0; i < movers.length; i++) {
@@ -702,7 +826,7 @@
             }
             if (tip0 <= sd.y + 1 && tip >= sd.y) {
               /* it sticks in the floor and stays there */
-              d.y = sd.y + DROP_SINK - d.len; d.st = 'stuck';
+              d.y = sd.y + DROP_SINK - d.len; d.st = 'stuck'; d.on = sd;
               burst(d.x, sd.y, 14, DIRT.concat(['#ff4e6a']), 280);
               cam.shake = Math.max(cam.shake, 4);
               break;
@@ -892,6 +1016,8 @@
       if (apple) apple.eaten = false;
       if (goldApple) goldApple.eaten = false;
       resetDrops();
+      for (var ci = 0; ci < counters.length; ci++) { counters[ci].y = counters[ci].y0; counters[ci].left = counters[ci].n; }
+      resetBall();
       resetEnemy();
       /* second time you die in the fortress, the green stickman is waiting
          under the door platform (where the tower archer can't reach) */
@@ -1860,6 +1986,8 @@
       if (p.dead) {
         p.deadT += dt;
         updateMovers(dt);
+        updateCounters(dt);
+        updateBall(dt);
         updateCombat(dt);
         updateDrops(dt);
         if ((p.deadT > 0.6 && piecesSettled()) || p.deadT >= 2.5) respawn();
@@ -1867,6 +1995,7 @@
       }
 
       updateMovers(dt);
+      updateCounters(dt);
       var dir = (held(RIGHT) ? 1 : 0) - (held(LEFT) ? 1 : 0);
       p.jumpBuf -= dt; p.dashBuf -= dt; p.cool -= dt; p.swingBuf -= dt;
       if (p.inv > 0) p.inv -= dt;
@@ -1941,6 +2070,7 @@
       }
 
       move(dt);
+      updateBall(dt);
       animate(dt);
       updateCombat(dt);
       updateDrops(dt);
@@ -2117,6 +2247,7 @@
         ctx.strokeRect(s.x, s.y, s.w, s.h);
       }
       if (cave) drawDirt();
+      drawCounters();
       ctx.shadowColor = '#ff4e6a';
       ctx.fillStyle = '#1e0c1a'; ctx.strokeStyle = '#ff4e6a';
       ctx.lineJoin = 'round';
@@ -2157,6 +2288,44 @@
         }
       }
 
+      ctx.restore();
+    }
+
+    /* counters: a piston under each, and the number on its face
+       (red while it's counting, green at 0) */
+    function drawCounters() {
+      for (var i = 0; i < counters.length; i++) {
+        var c = counters[i], cx = c.x + c.w / 2;
+        ctx.save();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#1a1f2e'; ctx.strokeStyle = '#6c7a96'; ctx.lineWidth = 2;
+        ctx.fillRect(cx - 10, c.y + c.h, 20, PIT - c.y - c.h);
+        ctx.strokeRect(cx - 10, c.y + c.h, 20, PIT - c.y - c.h);
+        var col = c.left === 0 ? '#7bffb2' : '#ff4e6a';
+        ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 10;
+        ctx.strokeRect(c.x, c.y, c.w, c.h);
+        ctx.fillStyle = col;
+        ctx.font = 'bold 24px sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(String(c.left), cx, c.y + c.h / 2 + 1);
+        ctx.restore();
+      }
+    }
+
+    function drawBall() {
+      var b = ball;
+      if (!b) return;
+      ctx.save();
+      ctx.translate(b.x, b.y); ctx.rotate(b.a);
+      ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 12;
+      ctx.fillStyle = '#1a1430'; ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(0, 0, b.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,209,102,0.7)'; ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-b.r * 0.8, 0); ctx.lineTo(b.r * 0.8, 0);
+      ctx.moveTo(0, -b.r * 0.8); ctx.lineTo(0, b.r * 0.8);
+      ctx.stroke();
       ctx.restore();
     }
 
@@ -2332,6 +2501,7 @@
       drawBackdrop();
       drawLevel();
       drawScenery();
+      drawBall();
       drawFx();
       drawPieces();
       drawEnemy();
