@@ -152,7 +152,7 @@
     var LEN = { thigh: 23, shin: 23, upper: 17, fore: 17, torso: 30, head: 11 };
     var LEG = LEN.thigh + LEN.shin;
     var START_X = 160, START_Y = 620;
-    var SAVE_KEY = 'stickman_level', HP_KEY = 'stickman_hp', GOLD_KEY = 'stickman_gold';
+    var SAVE_KEY = 'stickman_level', HP_KEY = 'stickman_hp', GOLD_KEY = 'stickman_gold', BIG_KEY = 'stickman_bigsword';
 
     /* ---------------- levels ----------------
        What each move reaches (edge to edge, same height):
@@ -282,24 +282,32 @@
         archers: [[440, 240], [1780, 300], [3880, 250]],
         blades: [900, 1150, 1300, 1900, 2100, 2650, 2900, 3100, 3350, 3550, 4150, 4300], keyBlade: 4150 },
 
-      /* level 18: a quiet room with a trapdoor in the floor. Press S near it
-         to open it, then drop down the hole. No exit door. */
-      { w: 1700, trapdoor: [1150, 620],
-        cols: [[0, 1110, 620], [1190, 510, 620]] },
+      /* level 18: one room, two floors. Up top, a quiet room with a trapdoor
+         in the floor: press S near it, the lid swings open, and you drop
+         down the shaft (the camera follows you down) into the underground.
+         Down there: dirt, a ceiling, spike pits, floor spikes, and long
+         ceiling spikes (drops) that shake for 0.25s once you're under them,
+         then fall and stick in the floor. Some hang over the gaps.
+         Everything below is 900 lower than a normal level (ground 1520,
+         ceiling 1070, pit 1645). */
+      { w: 5600, goal: [5500, 1520], dirt: true, depth: 900, caveTop: 1070, pit: 1645, ceil: 1070,
+        start: [120, 620], trapdoor: [1150, 620, 1070],
+        blocks: [[0, 620, 1110, 450], [1190, 620, 510, 450], [1700, -1000, 3900, 2070, true]],
+        cols: [[0, 1000, 1070], [1000, 560, 1520], [1850, 300, 1520], [2540, 110, 1520], [2960, 560, 1520],
+               [3900, 90, 1520], [4260, 90, 1500], [4900, 700, 1520]],
+        spikes: [[2000, 1520], [3160, 1520], [3340, 1520], [5080, 1520], [5240, 1520]],
+        drops: [1330, 1470, 1700, 1900, 2060, 2200, 2595, 2800, 3020, 3110, 3200, 3290, 3380, 3470,
+                3945, 4120, 4305, 4960, 5040, 5120, 5200, 5280, 5360] },
 
-      /* level 19: underground. Dirt everywhere, a ceiling, more spikes, and
-         long spikes in the ceiling (drops): get under one and it shakes for
-         half a second, then falls and sticks in the floor. Stopping under
-         them kills you, so every landing is a "keep going" landing.
-         The ceiling is at 170: a double jump's head reaches ~240 and a
-         hanging drop's tip is at 290, so never double-jump under one that
-         hasn't fallen (none hang over a double-jump gap's apex). */
-      { w: 4600, goal: [4500, 620], cave: true, ceil: 170,
-        cols: [[0, 560, 620], [850, 300, 620], [1540, 110, 620], [1960, 560, 620],
-               [2900, 90, 620], [3260, 90, 600], [3900, 700, 620]],
-        spikes: [[1000, 620], [2160, 620], [2340, 620], [4080, 620], [4240, 620]],
-        drops: [330, 470, 900, 1060, 1595, 2020, 2110, 2200, 2290, 2380, 2470,
-                2945, 3305, 3960, 4040, 4120, 4200, 4280, 4360] }
+      /* level 19: still underground. A wide spike pit, crossed on moving
+         platforms: jump when the next one swings close. Ceiling spikes all
+         the way across; the ones that come down on a platform smash on it. */
+      { w: 4100, goal: [3950, 620], cave: true, ceil: 170,
+        cols: [[0, 420, 620], [3400, 700, 620]],
+        movers: [[450, 900, 600, 140, 3.0], [1050, 1500, 600, 140, 2.6], [1650, 2100, 600, 140, 3.4],
+                 [2250, 2700, 600, 140, 2.4], [2850, 3330, 600, 140, 3.0]],
+        drops: [480, 610, 740, 870, 1000, 1130, 1260, 1390, 1520, 1650, 1780, 1910, 2040, 2170,
+                2300, 2430, 2560, 2690, 2820, 2950, 3080, 3210, 3340, 3520, 3660] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -315,6 +323,7 @@
       var L = LEVELS[n], i, c;
       level = n;
       WORLD_W = L.w;
+      PIT = L.pit || 745;
       solids = [
         { x: -200,    y: -1000, w: 200, h: 3000 },
         { x: WORLD_W, y: -1000, w: 200, h: 3000 }
@@ -322,7 +331,7 @@
       spikes = [];
       for (i = 0; i < L.cols.length; i++) {
         c = L.cols[i];
-        solids.push({ x: c[0], y: c[2], w: c[1], h: 1200 - c[2], col: true });
+        solids.push({ x: c[0], y: c[2], w: c[1], h: PIT + 455 - c[2], col: true });
       }
       /* the pit floor: every stretch between pillars is tiled wall to wall
          with teeth (each stretch gets its own tooth width so they fit
@@ -351,7 +360,18 @@
       }
       goal = L.goal ? { x: L.goal[0] - 22, y: L.goal[1] - 84, w: 44, h: 84 } : null;
       /* underground: a dirt ceiling over the whole level */
-      if (L.ceil) solids.push({ x: 0, y: -1000, w: WORLD_W, h: 1000 + L.ceil, ceil: true });
+      if (L.ceil && !L.blocks) solids.push({ x: 0, y: -1000, w: WORLD_W, h: 1000 + L.ceil, ceil: true });
+      /* plain blocks of earth: [x, y, w, h, isCeiling] */
+      var BK = L.blocks || [];
+      for (i = 0; i < BK.length; i++) solids.push({ x: BK[i][0], y: BK[i][1], w: BK[i][2], h: BK[i][3], ceil: !!BK[i][4] });
+      /* moving platforms: [x0, x1, y, w, period] slide back and forth between x0 and x1 */
+      movers = [];
+      var MV = L.movers || [];
+      for (i = 0; i < MV.length; i++) {
+        var mv = { x: MV[i][0], y: MV[i][2], w: MV[i][3], h: 18, plat: true, mover: true,
+                   x0: MV[i][0], x1: MV[i][1] - MV[i][3], per: MV[i][4], t: i * 0.7 };
+        solids.push(mv); movers.push(mv);
+      }
       /* the trapdoor: a lid across the hole until you open it */
       trap = null;
       if (L.trapdoor) {
@@ -359,8 +379,8 @@
         solids.push({ x: trap.x, y: trap.y, w: trap.w, h: 18, trap: true });
       }
       resetDrops();
-      START_X = L.cols[0][0] + 120;
-      START_Y = L.cols[0][2];
+      START_X = L.start ? L.start[0] : L.cols[0][0] + 120;
+      START_Y = L.start ? L.start[1] : L.cols[0][2];
       pedestal = L.pedestal ? { x: L.pedestal[0], y: L.pedestal[1] } : null;
       swordTaken = false;
       apple = L.apple ? { x: L.apple[0], y: L.apple[1], eaten: false } : null;
@@ -403,7 +423,7 @@
     var p = {};
     var pose = null, joints = null;
     var pieces = [], lines = [], ghosts = [], sparks = [];
-    var cam = { x: 0, look: 0, shake: 0 };
+    var cam = { x: 0, y: 0, look: 0, shake: 0 };
     var ghostT = 0;
 
     /* ---------------- poses ----------------
@@ -559,7 +579,7 @@
       var swordRoom = 5;
       p.hasSword = level > swordRoom || (level === swordRoom && swordTaken);
       /* the fortress sword: yours for good once you've carried it out */
-      p.bigSword = level > FORT_ROOM || (level === FORT_ROOM && bigTaken);
+      p.bigSword = levelBig || (level === FORT_ROOM && bigTaken);
       pose = null;
       animate(0);
     }
@@ -622,7 +642,19 @@
     }
 
     /* ---------------- the trapdoor & the falling ceiling spikes ---------------- */
-    var trap = null, drops = [], DROP_LEN = 120, DROP_W = 28, DROP_WAIT = 0.5, DROP_SINK = 24;
+    var trap = null, drops = [], movers = [], DROP_LEN = 120, DROP_W = 28, DROP_WAIT = 0.25, DROP_SINK = 24;
+
+    /* slide the moving platforms; you ride along if you're standing on one */
+    function updateMovers(dt) {
+      for (var i = 0; i < movers.length; i++) {
+        var m = movers[i];
+        m.t += dt;
+        var nx = m.x0 + (m.x1 - m.x0) * (0.5 - 0.5 * Math.cos(Math.PI * 2 * m.t / m.per));
+        var riding = !p.dead && p.onGround && Math.abs(p.y - m.y) < 1 && p.x + PW / 2 > m.x && p.x - PW / 2 < m.x + m.w;
+        if (riding) p.x += nx - m.x;
+        m.x = nx;
+      }
+    }
     var DIRT = ['#b9773a', '#7a5230', '#d9a066'];
 
     function resetDrops() {
@@ -661,6 +693,13 @@
           for (var j = 0; j < solids.length; j++) {
             var sd = solids[j];
             if (sd.ceil || d.x <= sd.x || d.x >= sd.x + sd.w) continue;
+            if (tip0 <= sd.y + 1 && tip >= sd.y && sd.mover) {
+              /* it smashes on a moving platform */
+              d.st = 'gone';
+              burst(d.x, sd.y, 16, ['#ff4e6a', '#ffffff', '#b9773a'], 300);
+              cam.shake = Math.max(cam.shake, 3);
+              break;
+            }
             if (tip0 <= sd.y + 1 && tip >= sd.y) {
               /* it sticks in the floor and stays there */
               d.y = sd.y + DROP_SINK - d.len; d.st = 'stuck';
@@ -862,6 +901,7 @@
       pieces = [];   // no body left behind
       cam.look = p.face * LOOK;
       cam.x = cameraTarget();
+      cam.y = cameraTargetY();
       burst(p.x, p.y - 45, 14, [ORANGE, '#ffffff'], 260);
     }
 
@@ -893,8 +933,9 @@
       buildLevel(n);
       saveLevel(n);
       /* health doesn't refill between levels */
-      levelHp = p.hp; levelGold = !!p.gold;
+      levelHp = p.hp; levelGold = !!p.gold; levelBig = !!p.bigSword;
       saveHp(levelHp); saveGold(levelGold);
+      try { localStorage.setItem(BIG_KEY, levelBig ? '1' : '0'); } catch (e) {}
       lines = []; ghosts = []; sparks = [];
       respawn();
       levelTag.textContent = 'Level ' + (n + 1) + ' / ' + LEVELS.length;
@@ -954,7 +995,7 @@
     var apple = null, APPLE_HP = 30, levelHp = MAX_HP;
     /* golden apple: 25 extra health past 100, shown as a gold extension of
        the bar. Lose the gold and the metal frame grows back. */
-    var goldApple = null, GOLD_HP = 25, GOLD_PX = 60, levelGold = false;
+    var goldApple = null, GOLD_HP = 25, GOLD_PX = 60, levelGold = false, levelBig = false;
     function maxHp() { return MAX_HP + (p.gold ? GOLD_HP : 0); }
     /* health bar animation: loseFrom..hp is the white chunk you just lost
        (it goes 1s after the last hit), gainFrom..hp is a heal fading
@@ -1818,12 +1859,14 @@
          stopped moving (2.5s at most), then cuts to the start */
       if (p.dead) {
         p.deadT += dt;
+        updateMovers(dt);
         updateCombat(dt);
         updateDrops(dt);
         if ((p.deadT > 0.6 && piecesSettled()) || p.deadT >= 2.5) respawn();
         return;
       }
 
+      updateMovers(dt);
       var dir = (held(RIGHT) ? 1 : 0) - (held(LEFT) ? 1 : 0);
       p.jumpBuf -= dt; p.dashBuf -= dt; p.cool -= dt; p.swingBuf -= dt;
       if (p.inv > 0) p.inv -= dt;
@@ -1902,10 +1945,6 @@
       updateCombat(dt);
       updateDrops(dt);
       if (trap && trap.opening) trap.open = Math.min(1, trap.open + dt / 0.45);
-      /* down the trapdoor: on to the underground */
-      if (trap && trap.opening && p.y > trap.y + 70 && p.x > trap.x - 4 && p.x < trap.x + trap.w + 4) {
-        enterLevel(level + 1); updateCamera(dt); return;
-      }
       if (p.dead) { updateCamera(dt); return; }
       if (touchingSpike() || p.y >= PIT) die();
       else if (touchingGoal()) reachGoal();
@@ -1932,8 +1971,17 @@
       return clamp(p.x + cam.look - vw / 2, 0, WORLD_W - vw);
     }
 
+    /* two-floor rooms: the camera drops with you once you're down the shaft */
+    function cameraTargetY() {
+      var L = LEVELS[level];
+      if (!L.depth || state === 'menu') return 0;
+      return clamp(p.y > 700 ? L.depth : 0, p.y - 700, p.y - 150);
+    }
+
     function updateCamera(dt) {
       if (talk && talk.cut) return;   /* looking at the sword */
+      cam.y += (cameraTargetY() - cam.y) * (1 - Math.exp(-8 * dt));
+      if (LEVELS[level].depth) cam.y = clamp(cam.y, p.y - 720, p.y - 120);
       if (state !== 'menu') cam.look += (p.face * LOOK - cam.look) * (1 - Math.exp(-3 * dt));
       var target = cameraTarget();
       cam.x += (target - cam.x) * (1 - Math.exp(-6 * dt));
@@ -2035,8 +2083,28 @@
       ctx.restore();
     }
 
+    /* the underground half of a two-floor room: dark earth behind everything below the ceiling */
+    function drawCaveWorld() {
+      var L = LEVELS[level];
+      if (!L.depth) return;
+      var top = L.caveTop, bot = PIT + 600;
+      if (cam.y + VIEW_H < top) return;
+      ctx.save();
+      ctx.fillStyle = '#120a06';
+      ctx.fillRect(cam.x - 50, top, vw + 100, bot - top);
+      var cell = 140, c0 = Math.floor(cam.x / cell) - 1, i, j;
+      for (i = c0; i < c0 + vw / cell + 3; i++) {
+        for (j = 0; j < 4; j++) {
+          var h = hash(i * 9 + j), bx = i * cell + hash(i * 9 + j + 3) * cell, by = top + 30 + hash(i * 9 + j + 5) * 560;
+          ctx.fillStyle = 'rgba(150,95,50,' + (0.05 + 0.06 * h) + ')';
+          ctx.beginPath(); ctx.ellipse(bx, by, 14 + 34 * h, 8 + 18 * h, h * 3, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
     function drawLevel() {
-      var i, s, cave = LEVELS[level].cave;
+      var i, s, cave = LEVELS[level].cave || LEVELS[level].dirt;
       ctx.save();
       drawDrops();
       ctx.shadowColor = cave ? '#b9773a' : '#4e7fff'; ctx.shadowBlur = 10;
@@ -2100,7 +2168,8 @@
       for (i = 2; i < solids.length; i++) {
         var s = solids[i];
         if (s.x > x1 || s.x + s.w < x0) continue;
-        var ax = Math.max(s.x, x0), bx = Math.min(s.x + s.w, x1), ay = Math.max(s.y, -10), by = Math.min(s.y + s.h, VIEW_H + 10);
+        var ax = Math.max(s.x, x0), bx = Math.min(s.x + s.w, x1), ay = Math.max(s.y, cam.y - 10), by = Math.min(s.y + s.h, cam.y + VIEW_H + 10);
+        if (ay >= by) continue;
         for (gx = Math.floor(ax / G2) * G2; gx < bx; gx += G2) {
           for (gy = Math.floor(ay / G2) * G2; gy < by; gy += G2) {
             var h = hash(gx * 0.37 + gy * 1.91);
@@ -2158,14 +2227,15 @@
       var t = trap, cx = t.x + t.w / 2;
       ctx.save();
       ctx.shadowBlur = 0;
-      if (t.open > 0) {
-        var gr = ctx.createLinearGradient(0, t.y, 0, VIEW_H + 40);
+      var sb = LEVELS[level].trapdoor[2] || VIEW_H + 40;
+      {
+        var gr = ctx.createLinearGradient(0, t.y, 0, sb);
         gr.addColorStop(0, '#050302'); gr.addColorStop(1, '#3a2210');
         ctx.fillStyle = gr;
-        ctx.fillRect(t.x, t.y, t.w, VIEW_H + 40 - t.y);
+        ctx.fillRect(t.x, t.y, t.w, sb - t.y);
         /* dirt walls of the shaft */
         ctx.fillStyle = '#24160c';
-        ctx.fillRect(t.x, t.y, 10, VIEW_H + 40 - t.y); ctx.fillRect(t.x + t.w - 10, t.y, 10, VIEW_H + 40 - t.y);
+        ctx.fillRect(t.x, t.y, 10, sb - t.y); ctx.fillRect(t.x + t.w - 10, t.y, 10, sb - t.y);
         for (var k = 0; k < 9; k++) {
           ctx.fillStyle = k % 3 ? 'rgba(122,82,48,0.8)' : 'rgba(217,160,102,0.5)';
           ctx.beginPath();
@@ -2257,7 +2327,8 @@
       drawBackground();
       var sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
       var k = dpr * scale;
-      ctx.setTransform(k, 0, 0, k, -(cam.x + sx) * k, sy * k);
+      ctx.setTransform(k, 0, 0, k, -(cam.x + sx) * k, (sy - cam.y) * k);
+      drawCaveWorld();
       drawBackdrop();
       drawLevel();
       drawScenery();
@@ -2896,6 +2967,8 @@
       levelTag.classList.add('show');
       keys = {};
       p.gold = fromLevel === 0 ? false : loadGold();
+      p.bigSword = false;
+      if (fromLevel > 0) { try { p.bigSword = localStorage.getItem(BIG_KEY) === '1'; } catch (e) {} }
       p.hp = fromLevel === 0 ? MAX_HP : loadHp();
       enterLevel(fromLevel);
       if (fromLevel === 0) { hint.innerHTML = HINT_HTML; hint.classList.add('show'); hintT = 8; }
