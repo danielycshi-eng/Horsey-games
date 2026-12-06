@@ -380,20 +380,23 @@
          you climb the ladder up into the cage, grab the sword and look
          around, then the camera sweeps the fortress as they all stare.
          Kill them all; the door above the start opens.
-         Fortress 0..4400 (ground 620..770), levels 20-23 from 4430,
-         room 26620..28420, pipe inside 770..900. */
-      { w: 28420, goal: [250, 240], needs: 'clear', raid: true, injured: [27520, 620],
-        start: [26740, 620], fortW: 4400, depth: 280, pit: 1400, dirtX: 4400,
-        caveRects: [[4430, 0, 22150, 745], [26620, 40, 1800, 580]],
-        scenery: [[19, 4430], [20, 9530], [21, 14230], [22, 19880]],
-        trapdoor: [28210, 620, 900], conveyor: [3900, 28100],
-        pipe: { x0: 2340, hatch: [2340, 2420], x1: 28250, top: 770, bot: 900 },
+         Fortress 0..4400 (ground 620..770), then levels 20-23 with a
+         300-wide rock wall before, between and after them, room
+         28050..29850, pipe inside 770..900. */
+      { w: 29850, goal: [250, 240], needs: 'clear', raid: true, injured: [28950, 620],
+        start: [28170, 620], fortW: 4400, depth: 280, pit: 1400, dirtX: 4400,
+        caveRects: [[4400, 0, 23650, 745], [28050, 40, 1800, 580]],
+        scenery: [[19, 4700], [20, 10100], [21, 15100], [22, 21050]],
+        trapdoor: [29640, 620, 900], conveyor: [3900, 29500],
+        pipe: { x0: 2340, hatch: [2340, 2420], x1: 29680, top: 770, bot: 900 },
         cage: [2380, 620], apple: [2380, 380], tavern: [2190, 380, 380],
         blocks: [[0, 620, 2340, 150], [2420, 620, 1980, 150], [360, 240, 160, 380], [3800, 250, 160, 370],
-                 [0, 770, 2340, 630], [2340, 900, 26080, 500],
-                 [4400, -1000, 30, 1770], [4430, 745, 22150, 25],
-                 [26580, -1000, 1840, 1040, true], [26580, 40, 40, 730],
-                 [26620, 620, 1550, 150], [28250, 620, 170, 280]],
+                 [0, 770, 2340, 630], [2340, 900, 27510, 500],
+                 [4400, -1000, 300, 1745, false, true], [9800, -1000, 300, 1745, false, true],
+                 [14800, -1000, 300, 1745, false, true], [20750, -1000, 300, 1745, false, true],
+                 [27750, -1000, 300, 1770, false, true], [4700, 745, 23050, 25],
+                 [28050, -1000, 1800, 1040, true],
+                 [28050, 620, 1550, 150], [29680, 620, 170, 280]],
         cols: [],
         plats: [[200, 160, 240], [150, 100, 495], [0, 100, 370], [560, 110, 500], [690, 100, 375],
                 [1450, 140, 480], [1700, 160, 300], [2000, 140, 500], [2180, 400, 380],
@@ -457,7 +460,7 @@
       if (L.ceil && !L.blocks) solids.push({ x: 0, y: -1000, w: WORLD_W, h: 1000 + L.ceil, ceil: true });
       /* plain blocks of earth: [x, y, w, h, isCeiling] */
       var BK = L.blocks || [];
-      for (i = 0; i < BK.length; i++) solids.push({ x: BK[i][0], y: BK[i][1], w: BK[i][2], h: BK[i][3], ceil: !!BK[i][4] });
+      for (i = 0; i < BK.length; i++) solids.push({ x: BK[i][0], y: BK[i][1], w: BK[i][2], h: BK[i][3], ceil: !!BK[i][4], rock: !!BK[i][5] });
       /* moving platforms: [x0, x1, y, w, period] slide back and forth between x0 and x1 */
       movers = [];
       var MV = L.movers || [];
@@ -2176,6 +2179,10 @@
         var CV = LEVELS[level].conveyor;
         p.x -= BELT_V * dt; p.vx = 0; p.vy = 0; p.face = -1; p.onGround = false;
         p.y = LEVELS[level].pipe.top + PH;
+        if (Math.random() < 0.7) zoomLine(90);
+        if (joints && Math.random() < 0.5)
+          sparks.push({ x: joints.lh.x, y: LEVELS[level].pipe.top + 18, vx: 200 + Math.random() * 300, vy: Math.random() * 120,
+                        life: 0.35, max: 0.35, c: Math.random() < 0.5 ? '#ffd166' : '#ffffff' });
         if (p.x <= CV[0] || held(DOWN)) { p.belt = false; p.vx = -260; }
         else { animate(dt); updateCombat(dt); updateCamera(dt); return; }
       }
@@ -2480,6 +2487,7 @@
         ctx.strokeRect(s.x, s.y, s.w, s.h);
       }
       if (cave) drawDirt();
+      else if (DX !== undefined) drawDirt(true);
       drawCounters();
       ctx.shadowColor = '#ff4e6a';
       ctx.fillStyle = '#1e0c1a'; ctx.strokeStyle = '#ff4e6a';
@@ -2623,13 +2631,14 @@
     }
 
     /* pebbles in the dirt, and roots poking out under the ceiling */
-    function drawDirt() {
+    function drawDirt(rockOnly) {
       ctx.save();
       ctx.shadowBlur = 0;
       var x0 = cam.x - 20, x1 = cam.x + vw + 20, G2 = 38, i, gx, gy;
       for (i = 2; i < solids.length; i++) {
         var s = solids[i];
         if (s.x > x1 || s.x + s.w < x0) continue;
+        if (rockOnly && !s.rock) continue;
         var ax = Math.max(s.x, x0), bx = Math.min(s.x + s.w, x1), ay = Math.max(s.y, cam.y - 10), by = Math.min(s.y + s.h, cam.y + VIEW_H + 10);
         if (ay >= by) continue;
         for (gx = Math.floor(ax / G2) * G2; gx < bx; gx += G2) {
@@ -2765,22 +2774,50 @@
         for (var ry = ly0 + 14; ry < bot; ry += 26) { ctx.moveTo(H[0] + 16, ry); ctx.lineTo(H[1] - 16, ry); }
         ctx.stroke();
       }
-      /* the conveyor along the ceiling: chevrons racing left */
+      /* the conveyor along the ceiling: a steel track, spinning rollers, and a
+         glowing hazard-striped belt racing left */
       var CV = LEVELS[level].conveyor;
       if (CV) {
         var bx0 = Math.max(CV[0], cam.x - 40), bx1 = Math.min(CV[1], cam.x + vw + 40);
         if (bx0 < bx1) {
-          ctx.fillStyle = '#1a1f2e'; ctx.fillRect(bx0, top, bx1 - bx0, 12);
-          ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 6;
-          ctx.beginPath(); ctx.moveTo(bx0, top + 12); ctx.lineTo(bx1, top + 12); ctx.stroke();
-          ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,209,102,0.8)';
-          var off = (T * BELT_V) % 60;
-          ctx.beginPath();
-          for (var cx2 = Math.floor(bx0 / 60) * 60 - off + 60; cx2 < bx1; cx2 += 60) {
-            if (cx2 < bx0) continue;
-            ctx.moveTo(cx2 + 6, top + 2); ctx.lineTo(cx2, top + 6); ctx.lineTo(cx2 + 6, top + 10);
+          var off = (T * BELT_V) % 48, rot = -T * BELT_V / 9, bh = 18;
+          /* track housing */
+          ctx.fillStyle = '#1a1f2e'; ctx.fillRect(bx0, top, bx1 - bx0, bh + 6);
+          /* the belt: stripes moving left, clipped to the band */
+          ctx.save();
+          ctx.beginPath(); ctx.rect(bx0, top + 4, bx1 - bx0, bh - 4); ctx.clip();
+          ctx.fillStyle = '#111317'; ctx.fillRect(bx0, top + 4, bx1 - bx0, bh - 4);
+          ctx.fillStyle = '#ffb21f';
+          for (var sx = Math.floor(bx0 / 48) * 48 - off; sx < bx1 + 48; sx += 48) {
+            ctx.beginPath();
+            ctx.moveTo(sx, top + bh); ctx.lineTo(sx + 14, top + 4); ctx.lineTo(sx + 30, top + 4); ctx.lineTo(sx + 16, top + bh);
+            ctx.closePath(); ctx.fill();
           }
+          ctx.restore();
+          /* glowing edges */
+          ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.shadowColor = '#ff9d1f'; ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.moveTo(bx0, top + 4); ctx.lineTo(bx1, top + 4);
+          ctx.moveTo(bx0, top + bh); ctx.lineTo(bx1, top + bh);
           ctx.stroke();
+          /* rollers every 160, spokes spinning */
+          ctx.shadowBlur = 6; ctx.shadowColor = '#c9d3e6';
+          for (var rx = Math.floor(bx0 / 160) * 160 + 80; rx < bx1; rx += 160) {
+            if (rx < CV[0] || rx > CV[1]) continue;
+            ctx.fillStyle = '#2a2f3a'; ctx.strokeStyle = '#c9d3e6'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(rx, top + bh + 3, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath();
+            for (var sp = 0; sp < 3; sp++) {
+              var ang = rot + sp * Math.PI * 2 / 3;
+              ctx.moveTo(rx, top + bh + 3); ctx.lineTo(rx + Math.cos(ang) * 6, top + bh + 3 + Math.sin(ang) * 6);
+            }
+            ctx.stroke();
+          }
+          ctx.shadowBlur = 0;
+          /* end caps */
+          ctx.fillStyle = '#c9d3e6';
+          if (CV[0] > bx0 - 1 && CV[0] < bx1) ctx.fillRect(CV[0] - 6, top, 6, bh + 8);
+          if (CV[1] > bx0 && CV[1] < bx1 + 1) ctx.fillRect(CV[1], top, 6, bh + 8);
         }
       }
       /* W bubble when you're under the cage */
