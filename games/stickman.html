@@ -1145,7 +1145,7 @@
     }
 
     /* snap a figure into its bones and send them flying */
-    function breakApart(J, bvx, bvy, color) {
+    function breakApart(J, bvx, bvy, color, sc) {
       var segs = [
         [J.hip, J.neck, false], [J.hip, J.lk, true], [J.lk, J.lf, true],
         [J.hip, J.rk, false], [J.rk, J.rf, false], [J.sh, J.le, true],
@@ -1162,13 +1162,13 @@
           x: mx, y: my, a: Math.atan2(dy, dx), h: len / 2,
           vx: bvx * 0.35 + ox * push,
           vy: bvy * 0.3 - 260 - Math.random() * 200 + oy * 150,
-          va: (Math.random() - 0.5) * 22, color: color
+          va: (Math.random() - 0.5) * 22, color: color, s: sc || 1
         });
       }
       pieces.push({
         head: true, x: J.head.x, y: J.head.y, a: 0, h: LEN.head, f: J.f,
         vx: bvx * 0.4 + (Math.random() - 0.5) * 220, vy: -430 - Math.random() * 150,
-        va: (Math.random() - 0.5) * 14, color: color
+        va: (Math.random() - 0.5) * 14, color: color, s: sc || 1
       });
       burst(J.hip.x, J.hip.y - 10, 26, ['#ffffff', color, '#ff4e6a'], 520);
     }
@@ -2065,7 +2065,7 @@
 
     function killEnemy(e) {
       e.dead = true;
-      breakApart(e.J, e.vx, e.vy, e.kind === 'boss' ? BOSS_COLOR : RED);
+      breakApart(e.J, e.vx, e.vy, e.kind === 'boss' ? BOSS_COLOR : RED, e.kind === 'boss' ? BOSS_S : 1);
       if (e.key) keyItem = { x: clamp(e.J.hip.x, e.home.x0 + 14, e.home.x1 - 14), y: e.J.hip.y, vx: -e.face * 80, vy: -420, home: e.home };
       cam.shake = 10;
       /* the tower crew: when the last one goes down, the key drops by the door */
@@ -2528,9 +2528,15 @@
       ctx.lineCap = 'round';
       for (var i = 0; i < pieces.length; i++) {
         var pc = pieces[i];
-        if (pc.head) { drawHead(pc.x, pc.y, pc.color); continue; }
-        var cx = Math.cos(pc.a) * pc.h, cy = Math.sin(pc.a) * pc.h;
-        drawLimb([{ x: pc.x - cx, y: pc.y - cy }, { x: pc.x + cx, y: pc.y + cy }], pc.color);
+        /* the boss's pieces stay boss-sized: thicker limbs, bigger head */
+        var ps = pc.s || 1;
+        if (ps !== 1) { ctx.save(); ctx.translate(pc.x, pc.y); ctx.scale(ps, ps); ctx.translate(-pc.x, -pc.y); }
+        if (pc.head) drawHead(pc.x, pc.y, pc.color);
+        else {
+          var cx = Math.cos(pc.a) * pc.h / ps, cy = Math.sin(pc.a) * pc.h / ps;
+          drawLimb([{ x: pc.x - cx, y: pc.y - cy }, { x: pc.x + cx, y: pc.y + cy }], pc.color);
+        }
+        if (ps !== 1) ctx.restore();
       }
       ctx.restore();
     }
@@ -3707,20 +3713,30 @@
       ctx.save();
       ctx.translate(e.x, e.y); ctx.scale(S, S); ctx.translate(-e.x, -e.y);
       drawFigure(J, 1, e.flash > 0 ? '#ffffff' : BOSS_COLOR);
-      /* the club: a thick wooden handle that swells into a studded head */
+      /* the club: one tapered piece of wood, thin at the grip and fat at the
+         end, held like the sword guys hold theirs */
       var fx = J.rh.x - J.re.x, fy = J.rh.y - J.re.y, fl = Math.sqrt(fx * fx + fy * fy) || 1, ux = fx / fl, uy = fy / fl;
-      var hx = J.rh.x, hy = J.rh.y, L2 = 58;
-      ctx.lineCap = 'round';
-      ctx.strokeStyle = '#6b4220'; ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.moveTo(hx - ux * 8, hy - uy * 8); ctx.lineTo(hx + ux * L2 * 0.6, hy + uy * L2 * 0.6); ctx.stroke();
-      ctx.strokeStyle = '#8a5a2e'; ctx.lineWidth = 14;
-      ctx.beginPath(); ctx.moveTo(hx + ux * L2 * 0.5, hy + uy * L2 * 0.5); ctx.lineTo(hx + ux * L2, hy + uy * L2); ctx.stroke();
+      var nx = -uy, ny = ux, hx = J.rh.x, hy = J.rh.y, L2 = 56;
+      function CX(a, b) { return hx + ux * a + nx * b; }
+      function CY(a, b) { return hy + uy * a + ny * b; }
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.fillStyle = '#9a6634'; ctx.strokeStyle = '#4a2c12'; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(CX(-8, -2.2), CY(-8, -2.2));
+      ctx.lineTo(CX(L2 - 9, -7), CY(L2 - 9, -7));
+      ctx.arc(CX(L2 - 9, 0), CY(L2 - 9, 0), 7, Math.atan2(-ny, -nx), Math.atan2(ny, nx), false);
+      ctx.lineTo(CX(-8, 2.2), CY(-8, 2.2));
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      /* grip wrap */
+      ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 1.2;
+      for (var wr = -6; wr <= 4; wr += 3.5) {
+        ctx.beginPath(); ctx.moveTo(CX(wr, -2.6), CY(wr, -2.6)); ctx.lineTo(CX(wr + 2, 2.6), CY(wr + 2, 2.6)); ctx.stroke();
+      }
+      /* iron studs on the head */
       ctx.fillStyle = '#d9d9e6';
-      for (var st = 0; st < 3; st++) {
-        var a = L2 * (0.6 + st * 0.17);
-        for (var sd = -1; sd <= 1; sd += 2) {
-          ctx.beginPath(); ctx.arc(hx + ux * a - uy * 8 * sd, hy + uy * a + ux * 8 * sd, 2.2, 0, Math.PI * 2); ctx.fill();
-        }
+      var studs = [[L2 - 16, -5], [L2 - 16, 5], [L2 - 6, 0]];
+      for (var st = 0; st < studs.length; st++) {
+        ctx.beginPath(); ctx.arc(CX(studs[st][0], studs[st][1]), CY(studs[st][0], studs[st][1]), 1.6, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
