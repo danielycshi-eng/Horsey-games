@@ -2469,8 +2469,9 @@
     function pearlsHad() {
       var had = {};
       try {
-        var ids = (localStorage.getItem('stickman_pearl_ids') || '').split(',');
-        for (var i = 0; i < ids.length; i++) if (ids[i]) had[ids[i]] = 1;
+        /* (also reads the older {"L35_0":1} way it was saved) */
+        var ids = (localStorage.getItem('stickman_pearl_ids') || '').match(/L\d+_[a-z0-9]+/gi) || [];
+        for (var i = 0; i < ids.length; i++) had[ids[i]] = 1;
       } catch (err) {}
       return had;
     }
@@ -2489,8 +2490,14 @@
         pr.vy = Math.min(pr.vy + G * dt, 1200);
         pr.y += pr.vy * dt;
         if (pr.y >= floor && pr.vy > 0) { pr.y = floor; pr.vy = 0; }
-        if (!pr.old && !p.dead && Math.abs(p.x - pr.x) < 30 && pr.y > p.y - PH - 10 && pr.y < p.y + 10) {
+        if (!p.dead && Math.abs(p.x - pr.x) < 30 && pr.y > p.y - PH - 10 && pr.y < p.y + 10) {
           pr.got = true;
+          /* one you already had: it goes, but gives you nothing */
+          if (pr.old) {
+            burst(pr.x, pr.y, 14, ['#9a9aa6', '#d8d8de'], 220);
+            hint.innerHTML = 'Already collected'; hint.classList.add('show'); hintT = 2;
+            continue;
+          }
           try { var had = pearlsHad(), list = []; had[pr.id] = 1; for (var hk in had) if (had.hasOwnProperty(hk)) list.push(hk); localStorage.setItem('stickman_pearl_ids', list.join(',')); } catch (err) {}
           var n = 0;
           try { n = parseInt(localStorage.getItem('stickman_pearls') || '0', 10) || 0; localStorage.setItem('stickman_pearls', String(n + 1)); } catch (err) {}
