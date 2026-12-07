@@ -140,7 +140,8 @@
     var bannerT = 0;
     var HINT_HTML = hint.innerHTML;
     var adminBtn = document.getElementById('admin-toggle');
-    var adminMode = false;   // test mode: L skips to the next level
+    var adminMode = false;   // test mode: L skips to the next level, K toggles immunity
+    var godMode = false;
 
     /* ---------------- world ---------------- */
     var VIEW_H = 760, WORLD_W = 2400, PIT = 745;
@@ -995,11 +996,17 @@
       for (var i = 0; i < counters.length; i++) {
         var c = counters[i], was = c.left;
         c.left = counterLeft(c);
+        if (LEVELS[level].counterRide) {
+          /* it needs you on it: without you it can't read 0; with you on it
+             at the top it stays 0 (and up) even if you push the balls off */
+          if (!youOn(c)) c.left = Math.max(1, c.left);
+          else if (c.y === c.y1) c.left = 0;
+        }
         if (c.left === 0 && was > 0) burst(c.x + c.w / 2, c.y + 15, 14, ['#7bffb2', '#ffffff'], 240);
         /* some levels: it only moves while you're on it (balls can't ride off alone) */
         /* ...and once it's at the top it stays there while you're on it, even
            if you push the balls off onto the ledge */
-        var up = LEVELS[level].counterRide ? youOn(c) && (c.left === 0 || c.y === c.y1) : c.left === 0;
+        var up = c.left === 0;
         var ny = approach(c.y, up ? c.y1 : c.y0, COUNTER_SPEED * dt), dy = ny - c.y;
         if (!dy) continue;
         if (youOn(c)) p.y += dy;
@@ -1644,7 +1651,7 @@
     }
 
     function hurtPlayer(dmg, dir) {
-      if (p.dead || p.inv > 0) return;
+      if (p.dead || p.inv > 0 || godMode) return;   /* immune: no damage, no knockback */
       loseHp(dmg);
       p.inv = 0.6; p.stun = 0.22;
       p.vx = dir * 330; p.vy = -260; p.onGround = false;
@@ -2216,7 +2223,7 @@
         if (!p.dead && a.x > p.x - PW / 2 - 4 && a.x < p.x + PW / 2 + 4 && a.y > p.y - PH && a.y < p.y) {
           burst(a.x, a.y, 14, ['#ff1f4b', '#ffffff'], 320);
           snipes.splice(i, 1);
-          die();   /* one hit */
+          if (!godMode) die();   /* one hit */
           continue;
         }
         if (a.life <= 0) snipes.splice(i, 1);
@@ -2698,7 +2705,7 @@
         enterLevel(level + 1); updateCamera(dt); return;
       }
       if (p.dead) { updateCamera(dt); return; }
-      if (touchingSpike() || p.y >= PIT) die();
+      if ((touchingSpike() && !godMode) || p.y >= PIT) die();
       else if (touchingGoal()) reachGoal();
       updateCamera(dt);
     }
@@ -3517,6 +3524,13 @@
         ctx.fillStyle = gg;
         ctx.fillRect(X(MAX_HP), y, X(hp) - X(MAX_HP), h);
       }
+      /* immune: the whole bar turns gold */
+      if (godMode) {
+        var ig = ctx.createLinearGradient(0, y, 0, y + h);
+        ig.addColorStop(0, '#fff4b0'); ig.addColorStop(0.5, '#ffc93a'); ig.addColorStop(1, '#c98a00');
+        ctx.fillStyle = ig;
+        ctx.fillRect(x, y, X(Math.max(hp, MAX_HP)) - x, h);
+      }
       /* just healed: the new part starts white and turns green */
       if (hud.gainT > 0 && hud.gainFrom < hp) {
         ctx.fillStyle = 'rgba(255,255,255,' + clamp(hud.gainT / 0.65, 0, 1) + ')';
@@ -4128,6 +4142,11 @@
         }
       }
       if (DOWN.indexOf(c) >= 0 && nearTrap()) openTrap();
+      if (c === 'KeyK' && adminMode && !e.repeat) {
+        godMode = !godMode;
+        hint.innerHTML = godMode ? '<b>Immune</b> (K to turn off)' : 'Immunity off';
+        hint.classList.add('show'); hintT = 2.5;
+      }
       if (c === 'KeyL' && adminMode && !p.dead) {
         keys = {};
         var anyAlive = false;
@@ -4167,6 +4186,7 @@
     adminBtn.addEventListener('click', function () {
       adminMode = !adminMode;
       adminBtn.textContent = '🔧 Admin (test): ' + (adminMode ? 'ON' : 'OFF');
+      if (!adminMode) godMode = false;
       adminBtn.classList.toggle('on', adminMode);
       adminBtn.blur();
     });
