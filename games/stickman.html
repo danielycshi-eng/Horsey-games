@@ -9,7 +9,7 @@
   <style>
     body { overflow: hidden; margin: 0; background: #0a0e27; display: block; }
     canvas { display: block; position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
-    .back-link { z-index: 30; top: 68px; left: 24px; }
+    .back-link { z-index: 30; top: 92px; left: 24px; }
 
     #menu {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 20;
@@ -537,14 +537,16 @@
          (box + 3 balls + you) lifts you to a second boxed laser guy - push him
          off, then put both boxes, all 3 balls and you on the 6-counter past
          the door, for 3 Experience Pearls. */
-      { w: 6600, goal: [5070, 540], counterRide: true, depth: 400, pit: 1120,
-        cols: [[0, 900, 1000], [1600, 400, 1000], [2460, 240, 1000], [2960, 900, 680], [4180, 1460, 680], [6100, 500, 360]],
+      { w: 7400, goal: [5070, 540], counterRide: true, depth: 400, pit: 1120,
+        cols: [[0, 900, 1000], [1600, 400, 1000], [2460, 240, 1000], [2960, 900, 680], [4180, 1460, 680],
+               /* stairs from the 6-counter up past the top of the screen */
+               [6100, 60, 360], [6160, 60, 315], [6220, 60, 270], [6280, 60, 225], [6340, 60, 180], [6400, 60, 135], [6460, 60, 90], [6520, 60, 45], [6580, 60, 0], [6640, 60, -45], [6700, 60, -90], [6760, 60, -135], [6820, 60, -180], [6880, 60, -225], [6940, 460, -270]],
         movers: [[900, 1600, 1000, 240, 6.0, 1.5], [2000, 2460, 1000, 240, 5.0, 1.5]],
         plats: [[4180, 300, 360], [5000, 140, 540]],
         counters: [[2700, 260, 1000, 680, 2], [3860, 320, 680, 360, 5], [5640, 460, 680, 360, 6]],
         balls: [[3300, 680], [4800, 680], [5350, 680]],
         crates: [[450, 1000], [4330, 360]],
-        pearls: [[6250, 360], [6350, 360], [6450, 360]] }
+        pearls: [[7060, -270], [7160, -270], [7260, -270]] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -2455,7 +2457,8 @@
     }
 
     /* the Experience Pearl: what does it do? nobody knows yet */
-    var pearls = [];
+    var pearls = [], pearlCount = 0, pearlPop = 0;
+    try { pearlCount = parseInt(localStorage.getItem('stickman_pearls') || '0', 10) || 0; } catch (err) {}
     function dropPearl(x, y) {
       pearls.push({ x: x, y: y, vx: 0, vy: -380, got: false, t: 0 });
     }
@@ -2472,6 +2475,7 @@
           pr.got = true;
           var n = 0;
           try { n = parseInt(localStorage.getItem('stickman_pearls') || '0', 10) || 0; localStorage.setItem('stickman_pearls', String(n + 1)); } catch (err) {}
+          pearlCount = n + 1; pearlPop = 1;
           burst(pr.x, pr.y, 30, ['#ff8ad8', '#ffd6f2', '#ffffff'], 380);
           hint.innerHTML = 'You got an <b>Experience Pearl</b>!'; hint.classList.add('show'); hintT = 4;
         }
@@ -3532,7 +3536,7 @@
         ctx.fillRect(0, 0, vw2, vh2);
       }
       if (talk) drawTalkBox();
-      if (state !== 'menu') { drawHpBar(HP_X, HP_Y, p.hp); drawStamBar(36, 48, p.stam); }
+      if (state !== 'menu') { drawHpBar(HP_X, HP_Y, p.hp); drawStamBar(36, 48, p.stam); drawPearlCount(36, 72); }
     }
 
     function drawApple() {
@@ -3633,6 +3637,25 @@
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(x + w * clamp(v / MAX_STAM, 0, 1), y, w * clamp((hud.stamFrom - v) / MAX_STAM, 0, 1), h);
       }
+      ctx.restore();
+    }
+
+    /* how many Experience Pearls you have: only shows once you've got one */
+    function drawPearlCount(x, y) {
+      if (pearlCount <= 0) return;
+      pearlPop = Math.max(0, pearlPop - 1 / 60 * 2);
+      var sc = 1 + pearlPop * 0.5;
+      ctx.save();
+      ctx.translate(x + 8, y); ctx.scale(sc, sc);
+      ctx.shadowColor = '#ff6ad0'; ctx.shadowBlur = 12;
+      var g = ctx.createRadialGradient(-2.5, -2.5, 1, 0, 0, 8);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#ffc2ec'); g.addColorStop(1, '#ff5cc8');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = '#ffd6f2'; ctx.font = 'bold 15px sans-serif'; ctx.textBaseline = 'middle';
+      ctx.fillText('× ' + pearlCount, x + 22, y + 1);
       ctx.restore();
     }
 
