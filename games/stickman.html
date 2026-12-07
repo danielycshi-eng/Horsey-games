@@ -538,11 +538,12 @@
          off, then put both boxes, all 3 balls and you on the 6-counter past
          the door, for 3 Experience Pearls. */
       { w: 7400, goal: [5070, 540], counterRide: true, depth: 400, pit: 1120,
-        cols: [[0, 900, 1000], [1600, 400, 1000], [2460, 240, 1000], [2960, 900, 680], [4180, 1460, 680],
-               /* stairs from the 6-counter up past the top of the screen */
-               [6100, 60, 360], [6160, 60, 315], [6220, 60, 270], [6280, 60, 225], [6340, 60, 180], [6400, 60, 135], [6460, 60, 90], [6520, 60, 45], [6580, 60, 0], [6640, 60, -45], [6700, 60, -90], [6760, 60, -135], [6820, 60, -180], [6880, 60, -225], [6940, 460, -270]],
+        cols: [[0, 900, 1000], [1600, 400, 1000], [2460, 240, 1000], [2960, 900, 680], [4180, 1460, 680]],
+        /* one solid staircase from the 6-counter up past the top of the screen:
+           [x, top y, step width, step height, steps, ledge width] */
+        stairs: [6100, 360, 60, 45, 14, 460],
         movers: [[900, 1600, 1000, 240, 6.0, 1.5], [2000, 2460, 1000, 240, 5.0, 1.5]],
-        plats: [[4180, 300, 360], [5000, 140, 540]],
+        plats: [[4180, 300, 360], [5048, 44, 540]],   /* the door ledge is only as wide as the door: land on it and you leave */
         counters: [[2700, 260, 1000, 680, 2], [3860, 320, 680, 360, 5], [5640, 460, 680, 360, 6]],
         balls: [[3300, 680], [4800, 680], [5350, 680]],
         crates: [[450, 1000], [4330, 360]],
@@ -627,10 +628,15 @@
                    y0: CT[i][2], y1: CT[i][3], n: CT[i][4], left: CT[i][4] };
         solids.push(ct); counters.push(ct);
       }
+      if (L.stairs) {
+        var ST = L.stairs;
+        for (i = 0; i < ST[4]; i++) solids.push({ x: ST[0] + i * ST[2], y: ST[1] - i * ST[3], w: ST[2], h: PIT - (ST[1] - i * ST[3]), stair: true });
+        solids.push({ x: ST[0] + ST[4] * ST[2], y: ST[1] - ST[4] * ST[3], w: ST[5], h: PIT - (ST[1] - ST[4] * ST[3]), stair: true });
+      }
       if (L.rail && L.railSolid) solids.push({ x: L.rail[0], y: L.rail[2], w: L.rail[1] - L.rail[0], h: 18, railTop: true });
       pearls = [];
       var PE = L.pearls || [];
-      for (i = 0; i < PE.length; i++) pearls.push({ x: PE[i][0], y: PE[i][1] - 12, vx: 0, vy: 0, got: false, t: 0 });
+      for (i = 0; i < PE.length; i++) pearls.push(makePearl(PE[i][0], PE[i][1] - 12, 0, 'L' + level + '_' + i));
       resetCrates();
       resetBall();
       START_X = L.start ? L.start[0] : L.cols[0][0] + 120;
@@ -2459,8 +2465,20 @@
     /* the Experience Pearl: what does it do? nobody knows yet */
     var pearls = [], pearlCount = 0, pearlPop = 0;
     try { pearlCount = parseInt(localStorage.getItem('stickman_pearls') || '0', 10) || 0; } catch (err) {}
+    /* every pearl has an id; one you've already collected shows up gray and gives nothing */
+    function pearlsHad() {
+      var had = {};
+      try {
+        var ids = (localStorage.getItem('stickman_pearl_ids') || '').split(',');
+        for (var i = 0; i < ids.length; i++) if (ids[i]) had[ids[i]] = 1;
+      } catch (err) {}
+      return had;
+    }
+    function makePearl(x, y, vy, id) {
+      return { x: x, y: y, vx: 0, vy: vy, got: false, t: 0, id: id, old: !!pearlsHad()[id] };
+    }
     function dropPearl(x, y) {
-      pearls.push({ x: x, y: y, vx: 0, vy: -380, got: false, t: 0 });
+      pearls.push(makePearl(x, y, -380, 'L' + level + '_drop'));
     }
     function updatePearl(dt) {
       for (var i = 0; i < pearls.length; i++) {
@@ -2471,8 +2489,9 @@
         pr.vy = Math.min(pr.vy + G * dt, 1200);
         pr.y += pr.vy * dt;
         if (pr.y >= floor && pr.vy > 0) { pr.y = floor; pr.vy = 0; }
-        if (!p.dead && Math.abs(p.x - pr.x) < 30 && pr.y > p.y - PH - 10 && pr.y < p.y + 10) {
+        if (!pr.old && !p.dead && Math.abs(p.x - pr.x) < 30 && pr.y > p.y - PH - 10 && pr.y < p.y + 10) {
           pr.got = true;
+          try { var had = pearlsHad(), list = []; had[pr.id] = 1; for (var hk in had) if (had.hasOwnProperty(hk)) list.push(hk); localStorage.setItem('stickman_pearl_ids', list.join(',')); } catch (err) {}
           var n = 0;
           try { n = parseInt(localStorage.getItem('stickman_pearls') || '0', 10) || 0; localStorage.setItem('stickman_pearls', String(n + 1)); } catch (err) {}
           pearlCount = n + 1; pearlPop = 1;
@@ -2487,9 +2506,10 @@
         if (pr.got) continue;
         var y = pr.y + (pr.vy === 0 ? Math.sin(T * 3 + i) * 3 : 0);
         ctx.save();
-        ctx.shadowColor = '#ff6ad0'; ctx.shadowBlur = 22;
+        ctx.shadowColor = pr.old ? 'rgba(0,0,0,0)' : '#ff6ad0'; ctx.shadowBlur = pr.old ? 0 : 22;
         var g = ctx.createRadialGradient(pr.x - 4, y - 4, 1, pr.x, y, 12);
-        g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#ffc2ec'); g.addColorStop(1, '#ff5cc8');
+        if (pr.old) { g.addColorStop(0, '#d8d8de'); g.addColorStop(0.4, '#9a9aa6'); g.addColorStop(1, '#5c5c68'); }
+        else { g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#ffc2ec'); g.addColorStop(1, '#ff5cc8'); }
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(pr.x, y, 12, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
@@ -3071,7 +3091,7 @@
       for (i = 2; i < solids.length; i++) {
         s = solids[i];
         if (s.x > cam.x + vw + 20 || s.x + s.w < cam.x - 20) continue;
-        if (s.trap || s.crate) continue;   /* the trapdoor lid and the glass boxes draw themselves */
+        if (s.trap || s.crate || s.stair) continue;   /* the trapdoor lid and the glass boxes draw themselves */
         if (DX !== undefined) {
           var ds = s.x >= DX;
           ctx.shadowColor = ds ? '#b9773a' : '#4e7fff';
@@ -3083,6 +3103,19 @@
       }
       if (cave) drawDirt();
       else if (DX !== undefined) drawDirt(true);
+      /* a staircase is drawn as one shape */
+      var STR = LEVELS[level].stairs;
+      if (STR) {
+        ctx.beginPath();
+        ctx.moveTo(STR[0], PIT); ctx.lineTo(STR[0], STR[1]);
+        for (i = 0; i < STR[4]; i++) {
+          ctx.lineTo(STR[0] + (i + 1) * STR[2], STR[1] - i * STR[3]);
+          ctx.lineTo(STR[0] + (i + 1) * STR[2], STR[1] - (i + 1) * STR[3]);
+        }
+        ctx.lineTo(STR[0] + STR[4] * STR[2] + STR[5], STR[1] - STR[4] * STR[3]);
+        ctx.lineTo(STR[0] + STR[4] * STR[2] + STR[5], PIT);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
       drawCounters();
       ctx.shadowColor = '#ff4e6a';
       ctx.fillStyle = '#1e0c1a'; ctx.strokeStyle = '#ff4e6a';
