@@ -513,18 +513,19 @@
         movers: [[380, 1200, 600, 100, 4.0], [2760, 3300, 590, 90, 3.6]],
         rail: [150, 4300, 125], railGuys: [[800, 380]] },
 
-      /* level 35: four ball puzzles. Each 2-counter is a ball + you, lifting
-         you up a wall onto a shelf that drops into the next trough. Here the
-         counters only move while you're on them, so balls can't ride off
-         without you. If you somehow bring all four balls along to the end,
-         the 5-counter (4 balls + you) lifts you onto the laser guy's
-         platform - kill him for the Experience Pearl. */
+      /* level 35: four ball puzzles, counters 2, 3, 4, 5: you have to bring
+         every ball along (ride up with them, push them off the shelf into the
+         next trough, add the next ball). Each lifts you up a wall onto a
+         shelf that drops into the next trough. A counter at the top stays up
+         while you're on it, so you can push the balls off first. Easter egg:
+         the last 5-counter (all 4 balls + you) lifts you onto the laser
+         guy's platform - kill him for the Experience Pearl. */
       { w: 8100, goal: [7980, 620], counterRide: true,
         cols: [[0, 1000, 620], [1280, 500, 300], [1780, 900, 620], [2960, 500, 300], [3460, 900, 620],
                [4640, 500, 300], [5140, 900, 620], [6320, 500, 300], [6820, 500, 620], [7660, 440, 620]],
         spikes: [[300, 620], [2000, 620], [3680, 620], [5360, 620], [7040, 620]],
-        counters: [[1000, 280, 620, 300, 2], [2680, 280, 620, 300, 2], [4360, 280, 620, 300, 2],
-                   [6040, 280, 620, 300, 2], [7320, 340, 620, 125, 5]],
+        counters: [[1000, 280, 620, 300, 2], [2680, 280, 620, 300, 3], [4360, 280, 620, 300, 4],
+                   [6040, 280, 620, 300, 5], [7320, 340, 620, 125, 5]],
         balls: [[650, 620], [2350, 620], [4030, 620], [5710, 620]],
         rail: [150, 7320, 125], railSolid: true, railGuys: [[1000, -380]] }
     ];
