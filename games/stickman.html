@@ -496,7 +496,36 @@
                [2000, 240, 620], [2560, 70, 560], [2900, 70, 600], [3240, 260, 620], [3700, 80, 580],
                [4100, 800, 620]],
         spikes: [[1330, 620], [2100, 620], [3360, 620]],
-        rail: [150, 4750, 125], railGuys: [[700, -380], [1500, 380]] }
+        rail: [150, 4750, 125], railGuys: [[700, -380], [1500, 380]] },
+
+      /* levels 33-35: the same, with only one laser guy up top. */
+      { w: 4600, goal: [4480, 620],
+        cols: [[0, 300, 620], [600, 70, 590], [960, 200, 620], [1460, 60, 560], [1820, 240, 620],
+               [2380, 70, 600], [2740, 60, 560], [3100, 220, 620], [3600, 70, 590], [3980, 620, 620]],
+        spikes: [[1060, 620], [1940, 620], [3210, 620]],
+        rail: [150, 4450, 125], railGuys: [[900, -360]] },
+
+      { w: 4400, goal: [4250, 620],
+        cols: [[0, 300, 620], [1300, 180, 620], [1760, 60, 570], [2120, 60, 600], [2480, 200, 620],
+               [3400, 70, 580], [3780, 620, 620]],
+        spikes: [[1390, 620], [2580, 620]],
+        movers: [[380, 1200, 600, 100, 4.0], [2760, 3300, 590, 90, 3.6]],
+        rail: [150, 4300, 125], railGuys: [[800, 380]] },
+
+      /* level 35: four ball puzzles. Each 2-counter is a ball + you, lifting
+         you up a wall onto a shelf that drops into the next trough. Here the
+         counters only move while you're on them, so balls can't ride off
+         without you. If you somehow bring all four balls along to the end,
+         the 5-counter (4 balls + you) lifts you onto the laser guy's
+         platform - kill him for the Experience Pearl. */
+      { w: 8100, goal: [7980, 620], counterRide: true,
+        cols: [[0, 1000, 620], [1280, 500, 300], [1780, 900, 620], [2960, 500, 300], [3460, 900, 620],
+               [4640, 500, 300], [5140, 900, 620], [6320, 500, 300], [6820, 500, 620], [7660, 440, 620]],
+        spikes: [[300, 620], [2000, 620], [3680, 620], [5360, 620], [7040, 620]],
+        counters: [[1000, 280, 620, 300, 2], [2680, 280, 620, 300, 2], [4360, 280, 620, 300, 2],
+                   [6040, 280, 620, 300, 2], [7320, 340, 620, 125, 5]],
+        balls: [[650, 620], [2350, 620], [4030, 620], [5710, 620]],
+        rail: [150, 7320, 125], railSolid: true, railGuys: [[1000, -380]] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -577,6 +606,8 @@
                    y0: CT[i][2], y1: CT[i][3], n: CT[i][4], left: CT[i][4] };
         solids.push(ct); counters.push(ct);
       }
+      if (L.rail && L.railSolid) solids.push({ x: L.rail[0], y: L.rail[2], w: L.rail[1] - L.rail[0], h: 18, railTop: true });
+      pearl = null;
       resetBall();
       START_X = L.start ? L.start[0] : L.cols[0][0] + 120;
       START_Y = L.start ? L.start[1] : L.cols[0][2];
@@ -934,12 +965,18 @@
     }
 
     /* ---- counters & the ball ---- */
-    var counters = [], ball = null, BALL_R = 26, COUNTER_SPEED = 170;
+    var counters = [], ball = null, balls = [], BALL_R = 26, COUNTER_SPEED = 170;
 
+    /* a level has one ball (ball: [x, y]) or several (balls: [[x, y], ...]);
+       `ball` is always the first one */
     function resetBall() {
-      var B = LEVELS[level].ball;
-      ball = B ? { x: B[0], y: B[1] - BALL_R, vx: 0, vy: 0, r: BALL_R, a: 0, on: null, hx: B[0], hy: B[1] - BALL_R } : null;
+      var L = LEVELS[level], B = L.balls || (L.ball ? [L.ball] : []);
+      balls = [];
+      for (var i = 0; i < B.length; i++)
+        balls.push({ x: B[i][0], y: B[i][1] - BALL_R, vx: 0, vy: 0, r: BALL_R, a: 0, on: null, hx: B[i][0], hy: B[i][1] - BALL_R });
+      ball = balls[0] || null;
     }
+    function youOn(s) { return standingOn(s) || (p.onBall && p.onBall.on === s); }
 
     function standingOn(s) {
       return !p.dead && p.onGround && Math.abs(p.y - s.y) < 2 && p.x + PW / 2 > s.x && p.x - PW / 2 < s.x + s.w;
@@ -947,8 +984,8 @@
 
     function counterLeft(s) {
       var n = s.n, i;
-      if (standingOn(s) || (p.onBall && ball && ball.on === s)) n--;
-      if (ball && ball.on === s) n--;
+      if (youOn(s)) n--;
+      for (i = 0; i < balls.length; i++) if (balls[i].on === s) n--;
       for (i = 0; i < drops.length; i++) if (drops[i].st === 'stuck' && drops[i].on === s) n--;
       return Math.max(0, n);
     }
@@ -959,10 +996,14 @@
         var c = counters[i], was = c.left;
         c.left = counterLeft(c);
         if (c.left === 0 && was > 0) burst(c.x + c.w / 2, c.y + 15, 14, ['#7bffb2', '#ffffff'], 240);
-        var ny = approach(c.y, c.left === 0 ? c.y1 : c.y0, COUNTER_SPEED * dt), dy = ny - c.y;
+        /* some levels: it only moves while you're on it (balls can't ride off alone) */
+        /* ...and once it's at the top it stays there while you're on it, even
+           if you push the balls off onto the ledge */
+        var up = LEVELS[level].counterRide ? youOn(c) && (c.left === 0 || c.y === c.y1) : c.left === 0;
+        var ny = approach(c.y, up ? c.y1 : c.y0, COUNTER_SPEED * dt), dy = ny - c.y;
         if (!dy) continue;
-        if (standingOn(c) || (p.onBall && ball && ball.on === c)) p.y += dy;
-        if (ball && ball.on === c) ball.y += dy;
+        if (youOn(c)) p.y += dy;
+        for (var bi = 0; bi < balls.length; bi++) if (balls[bi].on === c) balls[bi].y += dy;
         for (var j = 0; j < drops.length; j++) if (drops[j].on === c) drops[j].y += dy;
         c.y = ny;
       }
@@ -995,15 +1036,29 @@
 
     /* a real ball: gravity, bounces, rolls, and you push it by walking into it */
     function updateBall(dt) {
-      var b = ball;
-      if (!b) return;
+      p.onBall = false;
+      var i, j;
+      for (i = 0; i < balls.length; i++) updateOneBall(balls[i], dt);
+      /* balls bump into each other */
+      for (i = 0; i < balls.length; i++) for (j = i + 1; j < balls.length; j++) {
+        var A = balls[i], B = balls[j], dx = B.x - A.x, dy = B.y - A.y, d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= A.r + B.r || d < 0.001) continue;
+        var nx = dx / d, ny = dy / d, pen = (A.r + B.r - d) / 2;
+        A.x -= nx * pen; A.y -= ny * pen; B.x += nx * pen; B.y += ny * pen;
+        var rv = (B.vx - A.vx) * nx + (B.vy - A.vy) * ny;
+        if (rv < 0) { A.vx += rv * nx; A.vy += rv * ny; B.vx -= rv * nx; B.vy -= rv * ny; }
+        var aOn = A.on, bOn = B.on;
+        resolveBall(A); resolveBall(B);
+        if (!A.on) A.on = aOn; if (!B.on) B.on = bOn;
+      }
+    }
+    function updateOneBall(b, dt) {
       b.vy = Math.min(b.vy + G * dt, 1400);
       b.x += b.vx * dt; b.y += b.vy * dt;
       b.on = null;
       var grounded = resolveBall(b);
       if (grounded) b.vx = approach(b.vx, 0, 150 * dt);
       b.a += b.vx / b.r * dt;
-      p.onBall = false;
       if (!p.dead) {
         var px0 = p.x - PW / 2, px1 = p.x + PW / 2;
         var cx = clamp(b.x, px0, px1), cy = clamp(b.y, p.y - PH, p.y);
@@ -1012,7 +1067,7 @@
           if (p.y < b.y - b.r * 0.4 && p.vy >= 0) {
             /* landed on top of it: stand on it */
             p.y = b.y - Math.sqrt(Math.max(0, b.r * b.r - dx * dx));
-            p.vy = 0; p.onGround = true; p.airJumps = 1; p.canDash = true; p.onBall = true;
+            p.vy = 0; p.onGround = true; p.airJumps = 1; p.canDash = true; p.onBall = b;
           } else {
             var dir = b.x >= p.x ? 1 : -1, hx = Math.sqrt(Math.max(0, b.r * b.r - dy * dy));
             b.x = dir > 0 ? px1 + hx : px0 - hx;
@@ -1328,7 +1383,7 @@
       lines = []; ghosts = []; sparks = [];
       respawn();
       levelTag.textContent = 'Level ' + (n + 1) + ' / ' + LEVELS.length;
-      if (LEVELS[n].ball) { hint.innerHTML = 'press <b>R</b> to put the ball back'; hint.classList.add('show'); hintT = 5; }
+      if (LEVELS[n].ball || LEVELS[n].balls) { hint.innerHTML = 'press <b>R</b> to put the ball' + (LEVELS[n].balls ? 's' : '') + ' back'; hint.classList.add('show'); hintT = 5; }
       banner.textContent = 'LEVEL ' + (n + 1);
       if (LEVELS[n].raid) { banner.classList.remove('show'); bannerT = 0; }
       else { banner.classList.add('show'); bannerT = 1.8; }
@@ -1555,6 +1610,7 @@
       if (L.railGuys) for (i = 0; i < L.railGuys.length; i++) {
         var rg = makeEnemy(L.railGuys[i][0], L.rail[2], true, false, 'laser');
         rg.mode = 'fight'; rg.rail = L.rail; rg.railOff = L.railGuys[i][1]; rg.shootCool = 1.2 + i * 0.9; rg.las = null;
+        rg.pearl = !!L.railSolid;
         enemies.push(rg);
       }
       if (L.boss) {
@@ -2002,6 +2058,7 @@
       dx = dx / d * 3000; dy = dy / d * 3000;
       var best = 1;
       for (var i = 0; i < solids.length; i++) {
+        if (solids[i].railTop) continue;
         var t = segHit(ox, oy, dx, dy, solids[i]);
         if (t < best) best = t;
       }
@@ -2012,6 +2069,11 @@
        ahead of / behind you and keep lining you up. Out of reach. */
     function updateRailGuy(e, dt) {
       var alive = !p.dead && !talk, R = e.rail;
+      /* you made it up onto his platform: now he fights like any laser guy */
+      if (LEVELS[level].railSolid && alive && p.onGround && Math.abs(p.y - R[2]) < 4) {
+        e.rail = null; e.mode = 'fight'; e.hopT = 4; e.las = null; e.shootCool = 0.8;
+        return;
+      }
       var want = clamp(p.x + e.railOff, R[0] + 20, R[1] - 20);
       e.vx = approach(e.vx, clamp((want - e.x) * 2.5, -330, 330), 900 * dt);
       e.x = clamp(e.x + e.vx * dt, R[0] + 20, R[1] - 20);
@@ -2030,7 +2092,7 @@
        other platform (it isn't solid, so their own lasers go through it) */
     function drawRail() {
       var R = LEVELS[level].rail;
-      if (!R) return;
+      if (!R || LEVELS[level].railSolid) return;   /* a solid one draws with the rest of the level */
       ctx.save();
       ctx.shadowColor = '#4e7fff'; ctx.shadowBlur = 10;
       ctx.fillStyle = '#121a3a'; ctx.strokeStyle = '#4e7fff'; ctx.lineWidth = 2.5;
@@ -2042,7 +2104,7 @@
     /* is there a clear line from (x, y) to your chest? */
     function canSee(x, y) {
       var dx = p.x - x, dy = p.y - 55 - y;
-      for (var i = 0; i < solids.length; i++) if (segHit(x, y, dx, dy, solids[i]) <= 1) return false;
+      for (var i = 0; i < solids.length; i++) if (!solids[i].railTop && segHit(x, y, dx, dy, solids[i]) <= 1) return false;
       return true;
     }
     /* jump to a platform (not the ground), preferring one he can see you from */
@@ -2228,7 +2290,40 @@
       talkCamera();
     }
 
+    /* the Experience Pearl: what does it do? nobody knows yet */
+    var pearl = null;
+    function dropPearl(x, y) {
+      pearl = { x: x, y: y, vx: 0, vy: -380, got: false, t: 0 };
+    }
+    function updatePearl(dt) {
+      if (!pearl || pearl.got) return;
+      pearl.t += dt;
+      var floor = surfaceY(pearl.x, pearl.y - 10) - 12;
+      pearl.vy = Math.min(pearl.vy + G * dt, 1200);
+      pearl.y += pearl.vy * dt;
+      if (pearl.y >= floor && pearl.vy > 0) { pearl.y = floor; pearl.vy = 0; }
+      if (!p.dead && Math.abs(p.x - pearl.x) < 30 && pearl.y > p.y - PH - 10 && pearl.y < p.y + 10) {
+        pearl.got = true;
+        var n = 0;
+        try { n = parseInt(localStorage.getItem('stickman_pearls') || '0', 10) || 0; localStorage.setItem('stickman_pearls', String(n + 1)); } catch (err) {}
+        burst(pearl.x, pearl.y, 30, ['#ff8ad8', '#ffd6f2', '#ffffff'], 380);
+        hint.innerHTML = 'You got an <b>Experience Pearl</b>!'; hint.classList.add('show'); hintT = 4;
+      }
+    }
+    function drawPearl() {
+      if (!pearl || pearl.got) return;
+      var y = pearl.y + (pearl.vy === 0 ? Math.sin(T * 3) * 3 : 0);
+      ctx.save();
+      ctx.shadowColor = '#ff6ad0'; ctx.shadowBlur = 22;
+      var g = ctx.createRadialGradient(pearl.x - 4, y - 4, 1, pearl.x, y, 12);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#ffc2ec'); g.addColorStop(1, '#ff5cc8');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(pearl.x, y, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
     function killEnemy(e) {
+      if (e.pearl) dropPearl(e.x, e.y - 80);
       e.dead = true;
       breakApart(e.J, e.vx, e.vy, e.kind === 'boss' ? BOSS_COLOR : RED, e.kind === 'boss' ? BOSS_S : 1);
       if (e.key) keyItem = { x: clamp(e.J.hip.x, e.home.x0 + 14, e.home.x1 - 14), y: e.J.hip.y, vx: -e.face * 80, vy: -420, home: e.home };
@@ -2380,6 +2475,7 @@
 
       crewThink();
       updateShocks(dt);
+      updatePearl(dt);
       updateArrows(dt);
       updateSniper(dt);
 
@@ -2874,8 +2970,9 @@
     }
 
     function drawBall() {
-      var b = ball;
-      if (!b) return;
+      for (var bi = 0; bi < balls.length; bi++) drawOneBall(balls[bi]);
+    }
+    function drawOneBall(b) {
       ctx.save();
       ctx.translate(b.x, b.y); ctx.rotate(b.a);
       ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 12;
@@ -3242,6 +3339,7 @@
       }
       drawBooms();
       drawShocks();
+      drawPearl();
       for (var en = 0; en < enemies.length; en++) {
         var eb = enemies[en];
         if (!eb.dead && !eb.rail && eb.J) drawEnemyBar(eb.J.head.x, eb.J.head.y - (eb.kind === 'boss' ? 36 : 24), eb.hp, eb.maxHp, eb.kind === 'boss' ? 130 : 56);
@@ -4022,9 +4120,12 @@
       if (asc) return;
       if (UP.indexOf(c) >= 0) p.jumpBuf = 0.13;
       if (c === 'KeyI') p.swingBuf = 0.12;
-      if (c === 'KeyR' && ball && !p.dead) {
-        ball.x = ball.hx; ball.y = ball.hy; ball.vx = 0; ball.vy = 0; ball.on = null;
-        burst(ball.x, ball.y, 14, ['#ffd166', '#ffffff'], 240);
+      if (c === 'KeyR' && balls.length && !p.dead) {
+        for (var rb = 0; rb < balls.length; rb++) {
+          var B2 = balls[rb];
+          B2.x = B2.hx; B2.y = B2.hy; B2.vx = 0; B2.vy = 0; B2.on = null;
+          burst(B2.x, B2.y, 14, ['#ffd166', '#ffffff'], 240);
+        }
       }
       if (DOWN.indexOf(c) >= 0 && nearTrap()) openTrap();
       if (c === 'KeyL' && adminMode && !p.dead) {
