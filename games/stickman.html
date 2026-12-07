@@ -527,7 +527,24 @@
         counters: [[1000, 280, 620, 300, 2], [2680, 280, 620, 300, 3], [4360, 280, 620, 300, 4],
                    [6040, 280, 620, 300, 5], [7320, 340, 620, 125, 5]],
         balls: [[650, 620], [2350, 620], [4030, 620], [5710, 620]],
-        rail: [150, 7320, 125], railSolid: true, railGuys: [[1000, -380]] }
+        rail: [150, 7320, 125], railSolid: true, railGuys: [[1000, -380]] },
+
+      /* level 36: a laser guy shut in a glass box. Low part first: spikes and
+         a moving platform over a pit. The 2-counter at the end needs the box
+         + you, so you have to push him all the way there. Up top (where the
+         balls are): the door sits on a little ledge. Easter egg: the 5-counter
+         (box + 3 balls + you) lifts you to a second boxed laser guy - push him
+         off, then put both boxes, all 3 balls and you on the 6-counter past
+         the door, for 3 Experience Pearls. */
+      { w: 6600, goal: [5070, 540], counterRide: true, depth: 400, pit: 1120,
+        cols: [[0, 900, 1000], [1600, 1100, 1000], [2960, 900, 680], [4180, 1460, 680], [6100, 500, 360]],
+        spikes: [[700, 1000], [2000, 1000], [2350, 1000]],
+        movers: [[900, 1440, 1000, 160, 6.0]],
+        plats: [[4180, 300, 360], [5000, 140, 540]],
+        counters: [[2700, 260, 1000, 680, 2], [3860, 320, 680, 360, 5], [5640, 460, 680, 360, 6]],
+        balls: [[3300, 680], [4800, 680], [5350, 680]],
+        crates: [[450, 1000], [4330, 360]],
+        pearls: [[6250, 360], [6350, 360], [6450, 360]] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -609,7 +626,10 @@
         solids.push(ct); counters.push(ct);
       }
       if (L.rail && L.railSolid) solids.push({ x: L.rail[0], y: L.rail[2], w: L.rail[1] - L.rail[0], h: 18, railTop: true });
-      pearl = null;
+      pearls = [];
+      var PE = L.pearls || [];
+      for (i = 0; i < PE.length; i++) pearls.push({ x: PE[i][0], y: PE[i][1] - 12, vx: 0, vy: 0, got: false, t: 0 });
+      resetCrates();
       resetBall();
       START_X = L.start ? L.start[0] : L.cols[0][0] + 120;
       START_Y = L.start ? L.start[1] : L.cols[0][2];
@@ -978,7 +998,97 @@
         balls.push({ x: B[i][0], y: B[i][1] - BALL_R, vx: 0, vy: 0, r: BALL_R, a: 0, on: null, hx: B[i][0], hy: B[i][1] - BALL_R });
       ball = balls[0] || null;
     }
-    function youOn(s) { return standingOn(s) || (p.onBall && p.onBall.on === s); }
+    function youOn(s) {
+      if (standingOn(s) || (p.onBall && p.onBall.on === s)) return true;
+      for (var i = 0; i < crates.length; i++) if (crates[i].on === s && standingOn(crates[i])) return true;
+      return false;
+    }
+
+    /* glass boxes with a laser guy shut inside. They're solid (you can stand
+       on them), fall, ride counters and moving platforms, and you push them
+       by walking into them. */
+    var crates = [], CRATE_W = 80, CRATE_H = 104, CRATE_PUSH = 210;
+    function resetCrates() {
+      var C = LEVELS[level].crates || [], i;
+      for (i = solids.length - 1; i >= 0; i--) if (solids[i].crate) solids.splice(i, 1);
+      crates = [];
+      for (i = 0; i < C.length; i++) {
+        var c = { x: C[i][0] - CRATE_W / 2, y: C[i][1] - CRATE_H, w: CRATE_W, h: CRATE_H, crate: true,
+                  vx: 0, vy: 0, on: null, hx: C[i][0] - CRATE_W / 2, hy: C[i][1] - CRATE_H, face: -1, J: null };
+        crates.push(c); solids.push(c);
+      }
+    }
+    function crateHits(c) {
+      for (var i = 0; i < solids.length; i++) {
+        var s = solids[i];
+        if (s !== c && c.x < s.x + s.w && c.x + c.w > s.x && c.y < s.y + s.h && c.y + c.h > s.y) return s;
+      }
+      return null;
+    }
+    function updateCrates(dt) {
+      for (var i = 0; i < crates.length; i++) {
+        var c = crates[i], dir = 0, s;
+        /* you walking into its side pushes it */
+        if (!p.dead && p.y > c.y + 6 && p.y - PH < c.y + c.h) {
+          if (held(RIGHT) && Math.abs(p.x + PW / 2 - c.x) < 3) dir = 1;
+          else if (held(LEFT) && Math.abs(p.x - PW / 2 - (c.x + c.w)) < 3) dir = -1;
+        }
+        c.vx = dir * CRATE_PUSH;
+        if (c.vx) {
+          var ox = c.x;
+          c.x += c.vx * dt;
+          s = crateHits(c);
+          if (s) c.x = ox;
+        }
+        c.vy = Math.min(c.vy + G * dt, 1400);
+        var oy = c.y;
+        c.y += c.vy * dt;
+        c.on = null;
+        s = crateHits(c);
+        if (s) {
+          if (c.vy > 0) { c.y = s.y - c.h; c.vy = 0; if (s.counter) c.on = s; }
+          else { c.y = oy; c.vy = 0; }
+        } else {
+          /* resting exactly on something still counts */
+          c.y += 1; var under = crateHits(c); c.y -= 1;
+          if (under && c.vy >= 0 && Math.abs(under.y - (c.y + c.h)) < 1.5) { c.vy = 0; if (under.counter) c.on = under; }
+        }
+        /* into the pit: back where it started */
+        if (c.y > PIT + 60) { c.x = c.hx; c.y = c.hy; c.vx = 0; c.vy = 0; burst(c.x + c.w / 2, c.y + 40, 14, ['#9ad8ff', '#ffffff'], 240); }
+        c.face = p.x >= c.x + c.w / 2 ? 1 : -1;
+      }
+    }
+    function resetCratesHome() {
+      for (var i = 0; i < crates.length; i++) { var c = crates[i]; c.x = c.hx; c.y = c.hy; c.vx = 0; c.vy = 0; c.on = null; }
+    }
+    function drawCrates() {
+      for (var i = 0; i < crates.length; i++) {
+        var c = crates[i], cx = c.x + c.w / 2, by = c.y + c.h - 4;
+        if (c.x > cam.x + vw + 40 || c.x + c.w < cam.x - 40) continue;
+        /* the guy inside, squashed a little to fit, watching you */
+        var st = copyPose(STANCE);
+        st.lu = 1.25; st.lf = 1.9; st.ru = 1.05; st.rf = 1.6;
+        var J = computeJoints(cx, by, st, c.face, 1);
+        ctx.save();
+        ctx.translate(cx, by); ctx.scale(0.92, 0.92); ctx.translate(-cx, -by);
+        drawFigure(J, 1, RED);
+        ctx.restore();
+        /* glass */
+        ctx.save();
+        ctx.fillStyle = 'rgba(140,200,255,0.16)';
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+        ctx.strokeStyle = 'rgba(220,240,255,0.35)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(c.x + 14, c.y + 16); ctx.lineTo(c.x + 30, c.y + 8);
+        ctx.moveTo(c.x + 12, c.y + 30); ctx.lineTo(c.x + 40, c.y + 14); ctx.stroke();
+        /* steel frame with rivets */
+        ctx.strokeStyle = '#c9d3e6'; ctx.lineWidth = 4; ctx.shadowColor = '#9aa7bd'; ctx.shadowBlur = 8;
+        ctx.strokeRect(c.x + 2, c.y + 2, c.w - 4, c.h - 4);
+        ctx.shadowBlur = 0; ctx.fillStyle = '#e6edf7';
+        var rv = [[6, 6], [c.w - 6, 6], [6, c.h - 6], [c.w - 6, c.h - 6]];
+        for (var k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(c.x + rv[k][0], c.y + rv[k][1], 2.4, 0, Math.PI * 2); ctx.fill(); }
+        ctx.restore();
+      }
+    }
 
     function standingOn(s) {
       return !p.dead && p.onGround && Math.abs(p.y - s.y) < 2 && p.x + PW / 2 > s.x && p.x - PW / 2 < s.x + s.w;
@@ -988,6 +1098,7 @@
       var n = s.n, i;
       if (youOn(s)) n--;
       for (i = 0; i < balls.length; i++) if (balls[i].on === s) n--;
+      for (i = 0; i < crates.length; i++) if (crates[i].on === s) n--;
       for (i = 0; i < drops.length; i++) if (drops[i].st === 'stuck' && drops[i].on === s) n--;
       return Math.max(0, n);
     }
@@ -1010,8 +1121,13 @@
         var up = c.left === 0;
         var ny = approach(c.y, up ? c.y1 : c.y0, COUNTER_SPEED * dt), dy = ny - c.y;
         if (!dy) continue;
-        if (youOn(c)) p.y += dy;
+        var youOnDirect = standingOn(c) || (p.onBall && p.onBall.on === c);
+        if (youOnDirect) p.y += dy;
         for (var bi = 0; bi < balls.length; bi++) if (balls[bi].on === c) balls[bi].y += dy;
+        for (var cj = 0; cj < crates.length; cj++) if (crates[cj].on === c) {
+          if (standingOn(crates[cj]) && !youOnDirect) p.y += dy;
+          crates[cj].y += dy;
+        }
         for (var j = 0; j < drops.length; j++) if (drops[j].on === c) drops[j].y += dy;
         c.y = ny;
       }
@@ -1102,6 +1218,13 @@
         var nx = m.x0 + (m.x1 - m.x0) * (0.5 - 0.5 * Math.cos(Math.PI * 2 * m.t / m.per));
         var riding = !p.dead && p.onGround && Math.abs(p.y - m.y) < 1 && p.x + PW / 2 > m.x && p.x - PW / 2 < m.x + m.w;
         if (riding) p.x += nx - m.x;
+        for (var ck = 0; ck < crates.length; ck++) {
+          var cr = crates[ck];
+          if (Math.abs(cr.y + cr.h - m.y) < 1.5 && cr.x + cr.w > m.x && cr.x < m.x + m.w) {
+            if (!riding && standingOn(cr)) p.x += nx - m.x;
+            cr.x += nx - m.x;
+          }
+        }
         m.x = nx;
       }
     }
@@ -1343,6 +1466,7 @@
       if (goldApple) goldApple.eaten = false;
       resetDrops();
       for (var ci = 0; ci < counters.length; ci++) { counters[ci].y = counters[ci].y0; counters[ci].left = counters[ci].n; }
+      resetCratesHome();
       resetBall();
       resetEnemy();
       /* second time you die in the fortress, the green stickman is waiting
@@ -1391,6 +1515,7 @@
       lines = []; ghosts = []; sparks = [];
       respawn();
       levelTag.textContent = 'Level ' + (n + 1) + ' / ' + LEVELS.length;
+      if (LEVELS[n].crates && !LEVELS[n].balls) { hint.innerHTML = 'press <b>R</b> to put the boxes back'; hint.classList.add('show'); hintT = 5; }
       if (LEVELS[n].ball || LEVELS[n].balls) { hint.innerHTML = 'press <b>R</b> to put the ball' + (LEVELS[n].balls ? 's' : '') + ' back'; hint.classList.add('show'); hintT = 5; }
       banner.textContent = 'LEVEL ' + (n + 1);
       if (LEVELS[n].raid) { banner.classList.remove('show'); bannerT = 0; }
@@ -2300,35 +2425,41 @@
     }
 
     /* the Experience Pearl: what does it do? nobody knows yet */
-    var pearl = null;
+    var pearls = [];
     function dropPearl(x, y) {
-      pearl = { x: x, y: y, vx: 0, vy: -380, got: false, t: 0 };
+      pearls.push({ x: x, y: y, vx: 0, vy: -380, got: false, t: 0 });
     }
     function updatePearl(dt) {
-      if (!pearl || pearl.got) return;
-      pearl.t += dt;
-      var floor = surfaceY(pearl.x, pearl.y - 10) - 12;
-      pearl.vy = Math.min(pearl.vy + G * dt, 1200);
-      pearl.y += pearl.vy * dt;
-      if (pearl.y >= floor && pearl.vy > 0) { pearl.y = floor; pearl.vy = 0; }
-      if (!p.dead && Math.abs(p.x - pearl.x) < 30 && pearl.y > p.y - PH - 10 && pearl.y < p.y + 10) {
-        pearl.got = true;
-        var n = 0;
-        try { n = parseInt(localStorage.getItem('stickman_pearls') || '0', 10) || 0; localStorage.setItem('stickman_pearls', String(n + 1)); } catch (err) {}
-        burst(pearl.x, pearl.y, 30, ['#ff8ad8', '#ffd6f2', '#ffffff'], 380);
-        hint.innerHTML = 'You got an <b>Experience Pearl</b>!'; hint.classList.add('show'); hintT = 4;
+      for (var i = 0; i < pearls.length; i++) {
+        var pr = pearls[i];
+        if (pr.got) continue;
+        pr.t += dt;
+        var floor = surfaceY(pr.x, pr.y - 10) - 12;
+        pr.vy = Math.min(pr.vy + G * dt, 1200);
+        pr.y += pr.vy * dt;
+        if (pr.y >= floor && pr.vy > 0) { pr.y = floor; pr.vy = 0; }
+        if (!p.dead && Math.abs(p.x - pr.x) < 30 && pr.y > p.y - PH - 10 && pr.y < p.y + 10) {
+          pr.got = true;
+          var n = 0;
+          try { n = parseInt(localStorage.getItem('stickman_pearls') || '0', 10) || 0; localStorage.setItem('stickman_pearls', String(n + 1)); } catch (err) {}
+          burst(pr.x, pr.y, 30, ['#ff8ad8', '#ffd6f2', '#ffffff'], 380);
+          hint.innerHTML = 'You got an <b>Experience Pearl</b>!'; hint.classList.add('show'); hintT = 4;
+        }
       }
     }
     function drawPearl() {
-      if (!pearl || pearl.got) return;
-      var y = pearl.y + (pearl.vy === 0 ? Math.sin(T * 3) * 3 : 0);
-      ctx.save();
-      ctx.shadowColor = '#ff6ad0'; ctx.shadowBlur = 22;
-      var g = ctx.createRadialGradient(pearl.x - 4, y - 4, 1, pearl.x, y, 12);
-      g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#ffc2ec'); g.addColorStop(1, '#ff5cc8');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(pearl.x, y, 12, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
+      for (var i = 0; i < pearls.length; i++) {
+        var pr = pearls[i];
+        if (pr.got) continue;
+        var y = pr.y + (pr.vy === 0 ? Math.sin(T * 3 + i) * 3 : 0);
+        ctx.save();
+        ctx.shadowColor = '#ff6ad0'; ctx.shadowBlur = 22;
+        var g = ctx.createRadialGradient(pr.x - 4, y - 4, 1, pr.x, y, 12);
+        g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, '#ffc2ec'); g.addColorStop(1, '#ff5cc8');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(pr.x, y, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
     }
 
     function killEnemy(e) {
@@ -2583,6 +2714,7 @@
         p.deadT += dt;
         updateMovers(dt);
         updateCounters(dt);
+        updateCrates(dt);
         updateBall(dt);
         updateCombat(dt);
         updateDrops(dt);
@@ -2698,6 +2830,7 @@
           p.x > CVY[0] && p.x < CVY[1]) {
         p.belt = true; p.dashT = 0; p.flip = 0;
       }
+      updateCrates(dt);
       updateBall(dt);
       animate(dt);
       updateCombat(dt);
@@ -2904,7 +3037,7 @@
       for (i = 2; i < solids.length; i++) {
         s = solids[i];
         if (s.x > cam.x + vw + 20 || s.x + s.w < cam.x - 20) continue;
-        if (s.trap) continue;   /* the trapdoor lid draws itself */
+        if (s.trap || s.crate) continue;   /* the trapdoor lid and the glass boxes draw themselves */
         if (DX !== undefined) {
           var ds = s.x >= DX;
           ctx.shadowColor = ds ? '#b9773a' : '#4e7fff';
@@ -3331,6 +3464,7 @@
       drawLevel();
       drawScenery();
       drawBall();
+      drawCrates();
       drawFx();
       drawPieces();
       drawRail();
@@ -4136,6 +4270,7 @@
       if (asc) return;
       if (UP.indexOf(c) >= 0) p.jumpBuf = 0.13;
       if (c === 'KeyI') p.swingBuf = 0.12;
+      if (c === 'KeyR' && crates.length && !p.dead) resetCratesHome();
       if (c === 'KeyR' && balls.length && !p.dead) {
         for (var rb = 0; rb < balls.length; rb++) {
           var B2 = balls[rb];
