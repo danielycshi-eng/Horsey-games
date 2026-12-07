@@ -1412,6 +1412,7 @@
     }
 
     function doorOpen() {
+      if (godMode) return true;   /* immune (admin K): no door stays locked */
       var need = LEVELS[level].needs;
       if (need === 'sword') return p.hasSword;
       if (need === 'key') return !!p.hasKey;
