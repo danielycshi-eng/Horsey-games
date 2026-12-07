@@ -488,8 +488,8 @@
         lasers: [[1530, 330], [2810, 330], [4070, 330]],
         blades: [1250, 2150, 3050, 3950] },
 
-      /* level 32: hard platforming while two laser guys ride a track along
-         the top, out of reach, always lining you up. The door's open; you
+      /* level 32: hard platforming while two laser guys walk along a long
+         platform up top, out of reach, always lining you up. The door's open; you
          just have to get there. */
       { w: 4900, goal: [4780, 620],
         cols: [[0, 300, 620], [560, 80, 600], [900, 70, 560], [1260, 200, 620], [1640, 60, 580],
@@ -1932,7 +1932,8 @@
     function enemyTarget(e) {
       if (e.stun > 0) return HURT;
       if (e.act === 'lunge') return LUNGE;
-      if ((e.kind === 'archer' || e.kind === 'laser') && !ATTACKS[e.act] && e.onGround) return archerPose(e);
+      if ((e.kind === 'archer' || e.kind === 'laser') && !ATTACKS[e.act] && e.onGround &&
+          !(e.rail && !e.las && Math.abs(e.vx) > 40)) return archerPose(e);
       if (ATTACKS[e.act]) {
         var A = ATTACKS[e.act];
         var sl = e.act === 'slash' || e.act === 'club';
@@ -2007,7 +2008,7 @@
       e.las.ox = ox; e.las.oy = oy; e.las.ex = ox + dx * best; e.las.ey = oy + dy * best;
       e.las.dx = dx * best; e.las.dy = dy * best;
     }
-    /* laser guys riding the track along the top: they slide to stay a bit
+    /* laser guys walking the long platform up top: they keep a bit
        ahead of / behind you and keep lining you up. Out of reach. */
     function updateRailGuy(e, dt) {
       var alive = !p.dead && !talk, R = e.rail;
@@ -2025,32 +2026,16 @@
       }
       animateEnemy(e, dt);
     }
+    /* the long platform up top the laser guys walk along: drawn like every
+       other platform (it isn't solid, so their own lasers go through it) */
     function drawRail() {
       var R = LEVELS[level].rail;
       if (!R) return;
-      var x0 = Math.max(R[0], cam.x - 40), x1 = Math.min(R[1], cam.x + vw + 40), y = R[2];
-      if (x0 >= x1) return;
       ctx.save();
-      /* hangers going up out of sight */
-      ctx.strokeStyle = 'rgba(154,167,189,0.5)'; ctx.lineWidth = 2;
-      ctx.beginPath();
-      for (var hx = Math.ceil(x0 / 300) * 300; hx < x1; hx += 300) { ctx.moveTo(hx, y); ctx.lineTo(hx, y - 400); }
-      ctx.stroke();
-      ctx.fillStyle = '#1a1f2e'; ctx.fillRect(x0, y, x1 - x0, 14);
-      ctx.strokeStyle = '#c9d3e6'; ctx.lineWidth = 2; ctx.shadowColor = '#9aa7bd'; ctx.shadowBlur = 6;
-      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.moveTo(x0, y + 14); ctx.lineTo(x1, y + 14); ctx.stroke();
-      ctx.shadowBlur = 0;
-      /* slow chevrons along the belt */
-      ctx.strokeStyle = 'rgba(255,209,102,0.55)'; ctx.lineWidth = 2;
-      ctx.beginPath();
-      var off = (T * 40) % 60;
-      for (var cx = Math.floor(x0 / 60) * 60 + off; cx < x1; cx += 60) {
-        ctx.moveTo(cx, y + 3); ctx.lineTo(cx + 6, y + 7); ctx.lineTo(cx, y + 11);
-      }
-      ctx.stroke();
-      ctx.fillStyle = '#c9d3e6';
-      if (R[0] >= x0) ctx.fillRect(R[0] - 6, y - 4, 6, 22);
-      if (R[1] <= x1) ctx.fillRect(R[1], y - 4, 6, 22);
+      ctx.shadowColor = '#4e7fff'; ctx.shadowBlur = 10;
+      ctx.fillStyle = '#121a3a'; ctx.strokeStyle = '#4e7fff'; ctx.lineWidth = 2.5;
+      ctx.fillRect(R[0], R[2], R[1] - R[0], 18);
+      ctx.strokeRect(R[0], R[2], R[1] - R[0], 18);
       ctx.restore();
     }
 
