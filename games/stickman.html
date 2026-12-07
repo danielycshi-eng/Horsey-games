@@ -529,17 +529,17 @@
         balls: [[650, 620], [2350, 620], [4030, 620], [5710, 620]],
         rail: [150, 7320, 125], railSolid: true, railGuys: [[1000, -380]] },
 
-      /* level 36: a laser guy shut in a glass box. Low part first: spikes and
-         a moving platform over a pit. The 2-counter at the end needs the box
+      /* level 36: a laser guy shut in a glass box (he still shoots you through
+         the glass). Low part first: two pits with moving platforms, ride
+         across with the box. The 2-counter at the end needs the box
          + you, so you have to push him all the way there. Up top (where the
          balls are): the door sits on a little ledge. Easter egg: the 5-counter
          (box + 3 balls + you) lifts you to a second boxed laser guy - push him
          off, then put both boxes, all 3 balls and you on the 6-counter past
          the door, for 3 Experience Pearls. */
       { w: 6600, goal: [5070, 540], counterRide: true, depth: 400, pit: 1120,
-        cols: [[0, 900, 1000], [1600, 1100, 1000], [2960, 900, 680], [4180, 1460, 680], [6100, 500, 360]],
-        spikes: [[700, 1000], [2000, 1000], [2350, 1000]],
-        movers: [[900, 1440, 1000, 160, 6.0]],
+        cols: [[0, 900, 1000], [1600, 400, 1000], [2460, 240, 1000], [2960, 900, 680], [4180, 1460, 680], [6100, 500, 360]],
+        movers: [[900, 1600, 1000, 240, 6.0, 1.5], [2000, 2460, 1000, 240, 5.0, 1.5]],
         plats: [[4180, 300, 360], [5000, 140, 540]],
         counters: [[2700, 260, 1000, 680, 2], [3860, 320, 680, 360, 5], [5640, 460, 680, 360, 6]],
         balls: [[3300, 680], [4800, 680], [5350, 680]],
@@ -607,7 +607,7 @@
       var MV = L.movers || [];
       for (i = 0; i < MV.length; i++) {
         var mv = { x: MV[i][0], y: MV[i][2], w: MV[i][3], h: 18, plat: true, mover: true,
-                   x0: MV[i][0], x1: MV[i][1] - MV[i][3], per: MV[i][4], t: i * MV[i][4] / 2 };
+                   x0: MV[i][0], x1: MV[i][1] - MV[i][3], per: MV[i][4], t: i * MV[i][4] / 2, dwell: MV[i][5] || 0 };
         solids.push(mv); movers.push(mv);
       }
       /* the trapdoor: a lid across the hole until you open it */
@@ -857,6 +857,14 @@
       for (i = 0; i < solids.length; i++) {
         s = solids[i];
         if (!overlaps(p.x, p.y, s)) continue;
+        /* walking into a glass box: it slides along in front of you (a bit slower than running) */
+        if (s.crate && p.vx !== 0 && p.y > s.y + 6) {
+          var pd = p.vx > 0 ? 1 : -1, ox = s.x;
+          if (Math.abs(p.vx) > CRATE_PUSH) { p.x -= (p.vx - pd * CRATE_PUSH) * dt; p.vx = pd * CRATE_PUSH; }
+          s.x = pd > 0 ? p.x + PW / 2 : p.x - PW / 2 - s.w;
+          if (!crateHits(s)) continue;
+          s.x = ox;
+        }
         if (p.x < s.x + s.w / 2) p.x = s.x - PW / 2;
         else p.x = s.x + s.w + PW / 2;
         p.vx = 0;
@@ -1015,6 +1023,9 @@
       for (i = 0; i < C.length; i++) {
         var c = { x: C[i][0] - CRATE_W / 2, y: C[i][1] - CRATE_H, w: CRATE_W, h: CRATE_H, crate: true,
                   vx: 0, vy: 0, on: null, hx: C[i][0] - CRATE_W / 2, hy: C[i][1] - CRATE_H, face: -1, J: null };
+        c.sx = c.hx; c.sy = c.hy;
+        /* the guy inside still has his laser - it goes straight through his own glass */
+        c.gun = { x: 0, y: 0, J: null, las: null, shootCool: 2 + i, face: -1, faceDraw: -1, aim: 0, act: 'idle', actT: 0, self: c };
         crates.push(c); solids.push(c);
       }
     }
@@ -1027,19 +1038,7 @@
     }
     function updateCrates(dt) {
       for (var i = 0; i < crates.length; i++) {
-        var c = crates[i], dir = 0, s;
-        /* you walking into its side pushes it */
-        if (!p.dead && p.y > c.y + 6 && p.y - PH < c.y + c.h) {
-          if (held(RIGHT) && Math.abs(p.x + PW / 2 - c.x) < 3) dir = 1;
-          else if (held(LEFT) && Math.abs(p.x - PW / 2 - (c.x + c.w)) < 3) dir = -1;
-        }
-        c.vx = dir * CRATE_PUSH;
-        if (c.vx) {
-          var ox = c.x;
-          c.x += c.vx * dt;
-          s = crateHits(c);
-          if (s) c.x = ox;
-        }
+        var c = crates[i], s;
         c.vy = Math.min(c.vy + G * dt, 1400);
         var oy = c.y;
         c.y += c.vy * dt;
@@ -1051,28 +1050,50 @@
         } else {
           /* resting exactly on something still counts */
           c.y += 1; var under = crateHits(c); c.y -= 1;
-          if (under && c.vy >= 0 && Math.abs(under.y - (c.y + c.h)) < 1.5) { c.vy = 0; if (under.counter) c.on = under; }
+          if (under && c.vy >= 0 && Math.abs(under.y - (c.y + c.h)) < 1.5) {
+            c.vy = 0; if (under.counter) c.on = under;
+            /* fully on plain ground: remember it, in case it goes into the pit */
+            if (!under.counter && !under.mover && !under.crate && c.x >= under.x + 30 && c.x + c.w <= under.x + under.w - 30) { c.sx = c.x; c.sy = c.y; }
+          }
         }
         /* into the pit: back where it started */
-        if (c.y > PIT + 60) { c.x = c.hx; c.y = c.hy; c.vx = 0; c.vy = 0; burst(c.x + c.w / 2, c.y + 40, 14, ['#9ad8ff', '#ffffff'], 240); }
+        if (c.y > PIT + 60) { c.x = c.sx; c.y = c.sy; c.vx = 0; c.vy = 0; burst(c.x + c.w / 2, c.y + 40, 14, ['#9ad8ff', '#ffffff'], 240); }
         c.face = p.x >= c.x + c.w / 2 ? 1 : -1;
+        crateGun(c, dt);
       }
     }
+    function crateGun(c, dt) {
+      var g = c.gun, alive = !p.dead && !talk;
+      g.x = c.x + c.w / 2; g.y = c.y + c.h - 3;
+      g.shootCool -= dt;
+      if (!alive) g.las = null;
+      if (g.las) updateLaser(g, dt, alive);
+      else {
+        var dx = p.x - g.x;
+        g.face = dx >= 0 ? 1 : -1; g.aim = Math.atan2(p.y - 55 - (g.y - 70), Math.abs(dx));
+        if (alive && g.shootCool <= 0 && Math.abs(dx) < 1300 && canSee(g.x, g.y - 70, c))
+          g.las = { phase: 'aim', t: 0, tx: p.x, ty: p.y - 55 };
+      }
+      if (!g.las && g.shootCool <= 0) g.shootCool = 0.4;
+      g.faceDraw = g.face;
+      /* his pose (arm out with the gun), a bit squashed to fit the box */
+      var J = computeJoints(g.x, g.y, archerPose(g), g.face, 1), k;
+      for (k in J) if (J.hasOwnProperty(k) && J[k] && J[k].x !== undefined)
+        J[k] = { x: g.x + (J[k].x - g.x) * 0.92, y: g.y + (J[k].y - g.y) * 0.92 };
+      g.J = J;
+    }
     function resetCratesHome() {
-      for (var i = 0; i < crates.length; i++) { var c = crates[i]; c.x = c.hx; c.y = c.hy; c.vx = 0; c.vy = 0; c.on = null; }
+      for (var i = 0; i < crates.length; i++) {
+        var c = crates[i]; c.x = c.hx; c.y = c.hy; c.vx = 0; c.vy = 0; c.on = null; c.sx = c.hx; c.sy = c.hy;
+        c.gun.las = null; c.gun.shootCool = 2;
+      }
     }
     function drawCrates() {
       for (var i = 0; i < crates.length; i++) {
         var c = crates[i], cx = c.x + c.w / 2, by = c.y + c.h - 4;
         if (c.x > cam.x + vw + 40 || c.x + c.w < cam.x - 40) continue;
-        /* the guy inside, squashed a little to fit, watching you */
-        var st = copyPose(STANCE);
-        st.lu = 1.25; st.lf = 1.9; st.ru = 1.05; st.rf = 1.6;
-        var J = computeJoints(cx, by, st, c.face, 1);
-        ctx.save();
-        ctx.translate(cx, by); ctx.scale(0.92, 0.92); ctx.translate(-cx, -by);
-        drawFigure(J, 1, RED);
-        ctx.restore();
+        /* the guy inside, squashed a little to fit, with his laser gun */
+        if (c.gun.J) { drawFigure(c.gun.J, 1, RED); drawLaserGun(c.gun); }
         /* glass */
         ctx.save();
         ctx.fillStyle = 'rgba(140,200,255,0.16)';
@@ -1215,7 +1236,16 @@
       for (var i = 0; i < movers.length; i++) {
         var m = movers[i];
         m.t += dt;
-        var nx = m.x0 + (m.x1 - m.x0) * (0.5 - 0.5 * Math.cos(Math.PI * 2 * m.t / m.per));
+        var nx;
+        if (m.dwell) {
+          /* waits at each end for a moment, then glides across */
+          var half = m.per / 2, cyc = m.per + 2 * m.dwell, u = m.t % cyc, k;
+          if (u < m.dwell) k = 0;
+          else if (u < m.dwell + half) k = 0.5 - 0.5 * Math.cos(Math.PI * (u - m.dwell) / half);
+          else if (u < 2 * m.dwell + half) k = 1;
+          else k = 0.5 + 0.5 * Math.cos(Math.PI * (u - 2 * m.dwell - half) / half);
+          nx = m.x0 + (m.x1 - m.x0) * k;
+        } else nx = m.x0 + (m.x1 - m.x0) * (0.5 - 0.5 * Math.cos(Math.PI * 2 * m.t / m.per));
         var riding = !p.dead && p.onGround && Math.abs(p.y - m.y) < 1 && p.x + PW / 2 > m.x && p.x - PW / 2 < m.x + m.w;
         if (riding) p.x += nx - m.x;
         for (var ck = 0; ck < crates.length; ck++) {
@@ -2192,7 +2222,7 @@
       dx = dx / d * 3000; dy = dy / d * 3000;
       var best = 1;
       for (var i = 0; i < solids.length; i++) {
-        if (solids[i].railTop) continue;
+        if (solids[i].railTop || solids[i] === e.self) continue;
         var t = segHit(ox, oy, dx, dy, solids[i]);
         if (t < best) best = t;
       }
@@ -2236,9 +2266,9 @@
     }
 
     /* is there a clear line from (x, y) to your chest? */
-    function canSee(x, y) {
+    function canSee(x, y, skip) {
       var dx = p.x - x, dy = p.y - 55 - y;
-      for (var i = 0; i < solids.length; i++) if (!solids[i].railTop && segHit(x, y, dx, dy, solids[i]) <= 1) return false;
+      for (var i = 0; i < solids.length; i++) if (!solids[i].railTop && solids[i] !== skip && segHit(x, y, dx, dy, solids[i]) <= 1) return false;
       return true;
     }
     /* jump to a platform (not the ground), preferring one he can see you from */
@@ -2273,7 +2303,7 @@
           burst(L.ex, L.ey, 8, ['#ff2a2a', '#ffb0b0'], 240);
           cam.shake = Math.max(cam.shake, 3);
         }
-      } else if (L.t >= LASER_FIRE) { e.las = null; e.shootCool = 1.0 + Math.random() * 0.8; return; }
+      } else if (L.t >= LASER_FIRE) { e.las = null; e.shootCool = (e.self ? 1.6 : 1.0) + Math.random() * 0.8; return; }
       if (L.phase !== 'fire') laserRay(e);
       var adx = L.tx - e.x;
       e.face = adx >= 0 ? 1 : -1;
@@ -4172,8 +4202,10 @@
     }
     /* the laser lines, under everyone */
     function drawLasers() {
-      for (var i = 0; i < enemies.length; i++) {
-        var e = enemies[i], L = e.las;
+      var shooters = enemies.slice();
+      for (var ci = 0; ci < crates.length; ci++) shooters.push(crates[ci].gun);
+      for (var i = 0; i < shooters.length; i++) {
+        var e = shooters[i], L = e.las;
         if (e.dead || !L || L.ox === undefined) continue;
         ctx.save();
         ctx.lineCap = 'round';
