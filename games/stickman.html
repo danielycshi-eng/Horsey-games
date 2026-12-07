@@ -486,7 +486,17 @@
                 [2100, 140, 340], [2420, 160, 470], [2740, 140, 330], [3060, 170, 470], [3380, 140, 340],
                 [3700, 160, 470], [4000, 140, 330]],
         lasers: [[1530, 330], [2810, 330], [4070, 330]],
-        blades: [1250, 2150, 3050, 3950] }
+        blades: [1250, 2150, 3050, 3950] },
+
+      /* level 32: hard platforming while two laser guys ride a track along
+         the top, out of reach, always lining you up. The door's open; you
+         just have to get there. */
+      { w: 4900, goal: [4780, 620],
+        cols: [[0, 300, 620], [560, 80, 600], [900, 70, 560], [1260, 200, 620], [1640, 60, 580],
+               [2000, 240, 620], [2560, 70, 560], [2900, 70, 600], [3240, 260, 620], [3700, 80, 580],
+               [4100, 800, 620]],
+        spikes: [[1330, 620], [2100, 620], [3360, 620]],
+        rail: [150, 4750, 125], railGuys: [[700, -380], [1500, 380]] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -1542,6 +1552,11 @@
         lz.mode = 'fight'; lz.shootCool = 1 + i * 0.7; lz.hopT = 2.5 + Math.random() * 2; lz.las = null;
         enemies.push(lz);
       }
+      if (L.railGuys) for (i = 0; i < L.railGuys.length; i++) {
+        var rg = makeEnemy(L.railGuys[i][0], L.rail[2], true, false, 'laser');
+        rg.mode = 'fight'; rg.rail = L.rail; rg.railOff = L.railGuys[i][1]; rg.shootCool = 1.2 + i * 0.9; rg.las = null;
+        enemies.push(rg);
+      }
       if (L.boss) {
         var bo = makeEnemy(L.boss[0], L.boss[1], true, false, 'boss');
         bo.hp = bo.maxHp = BOSS_HP; bo.mode = 'fight'; bo.stompCool = 4;
@@ -1678,6 +1693,7 @@
        missed swing. */
     function updateEnemy(e, dt) {
       if (!e || e.dead) return;
+      if (e.rail) { updateRailGuy(e, dt); return; }
       var dx = p.x - e.x, dist = Math.abs(dx), above = e.y - p.y;
       var alive = !p.dead && !talk;   /* nobody attacks while the green guy talks */
       var sw = p.swingT > 0 ? 1 - p.swingT / SWING_T : -1;
@@ -1991,6 +2007,53 @@
       e.las.ox = ox; e.las.oy = oy; e.las.ex = ox + dx * best; e.las.ey = oy + dy * best;
       e.las.dx = dx * best; e.las.dy = dy * best;
     }
+    /* laser guys riding the track along the top: they slide to stay a bit
+       ahead of / behind you and keep lining you up. Out of reach. */
+    function updateRailGuy(e, dt) {
+      var alive = !p.dead && !talk, R = e.rail;
+      var want = clamp(p.x + e.railOff, R[0] + 20, R[1] - 20);
+      e.vx = approach(e.vx, clamp((want - e.x) * 2.5, -330, 330), 900 * dt);
+      e.x = clamp(e.x + e.vx * dt, R[0] + 20, R[1] - 20);
+      e.y = R[2]; e.vy = 0; e.onGround = true;
+      e.shootCool -= dt;
+      if (!alive) e.las = null;
+      if (e.las) updateLaser(e, dt, alive);
+      else {
+        var dx = p.x - e.x;
+        e.face = dx >= 0 ? 1 : -1; e.aim = Math.atan2(p.y - 55 - (e.y - 70), Math.abs(dx));
+        if (alive && e.shootCool <= 0 && canSee(e.x, e.y - 70)) e.las = { phase: 'aim', t: 0, tx: p.x, ty: p.y - 55 };
+      }
+      animateEnemy(e, dt);
+    }
+    function drawRail() {
+      var R = LEVELS[level].rail;
+      if (!R) return;
+      var x0 = Math.max(R[0], cam.x - 40), x1 = Math.min(R[1], cam.x + vw + 40), y = R[2];
+      if (x0 >= x1) return;
+      ctx.save();
+      /* hangers going up out of sight */
+      ctx.strokeStyle = 'rgba(154,167,189,0.5)'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (var hx = Math.ceil(x0 / 300) * 300; hx < x1; hx += 300) { ctx.moveTo(hx, y); ctx.lineTo(hx, y - 400); }
+      ctx.stroke();
+      ctx.fillStyle = '#1a1f2e'; ctx.fillRect(x0, y, x1 - x0, 14);
+      ctx.strokeStyle = '#c9d3e6'; ctx.lineWidth = 2; ctx.shadowColor = '#9aa7bd'; ctx.shadowBlur = 6;
+      ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.moveTo(x0, y + 14); ctx.lineTo(x1, y + 14); ctx.stroke();
+      ctx.shadowBlur = 0;
+      /* slow chevrons along the belt */
+      ctx.strokeStyle = 'rgba(255,209,102,0.55)'; ctx.lineWidth = 2;
+      ctx.beginPath();
+      var off = (T * 40) % 60;
+      for (var cx = Math.floor(x0 / 60) * 60 + off; cx < x1; cx += 60) {
+        ctx.moveTo(cx, y + 3); ctx.lineTo(cx + 6, y + 7); ctx.lineTo(cx, y + 11);
+      }
+      ctx.stroke();
+      ctx.fillStyle = '#c9d3e6';
+      if (R[0] >= x0) ctx.fillRect(R[0] - 6, y - 4, 6, 22);
+      if (R[1] <= x1) ctx.fillRect(R[1], y - 4, 6, 22);
+      ctx.restore();
+    }
+
     /* is there a clear line from (x, y) to your chest? */
     function canSee(x, y) {
       var dx = p.x - x, dy = p.y - 55 - y;
@@ -2293,7 +2356,7 @@
         }
         for (var ei = 0; ei < enemies.length; ei++) {
         var enemy = enemies[ei];
-        if (!enemy.dead && enemy.lastSwing !== p.swingId && s >= 0.3 && s <= 0.6) {
+        if (!enemy.dead && !enemy.rail && enemy.lastSwing !== p.swingId && s >= 0.3 && s <= 0.6) {
           var reach = p.bigSword ? 102 : 82;
           var hb = { x: p.face > 0 ? p.x - 10 : p.x - reach + 10, y: p.y - 140 - (p.bigSword ? 15 : 0), w: reach, h: 155 + (p.bigSword ? 15 : 0) };
           if (boxesTouch(hb, hitBox(enemy))) {
@@ -3179,6 +3242,7 @@
       drawBall();
       drawFx();
       drawPieces();
+      drawRail();
       drawLasers();
       drawEnemy();
       drawArrows();
@@ -3195,7 +3259,7 @@
       drawShocks();
       for (var en = 0; en < enemies.length; en++) {
         var eb = enemies[en];
-        if (!eb.dead && eb.J) drawEnemyBar(eb.J.head.x, eb.J.head.y - (eb.kind === 'boss' ? 36 : 24), eb.hp, eb.maxHp, eb.kind === 'boss' ? 130 : 56);
+        if (!eb.dead && !eb.rail && eb.J) drawEnemyBar(eb.J.head.x, eb.J.head.y - (eb.kind === 'boss' ? 36 : 24), eb.hp, eb.maxHp, eb.kind === 'boss' ? 130 : 56);
       }
       /* your health sits in the top-left corner, in screen pixels, above the back link */
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
