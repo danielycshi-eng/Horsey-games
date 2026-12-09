@@ -525,9 +525,9 @@
                [4640, 500, 240], [5140, 900, 620], [6320, 500, 240], [6820, 500, 620], [7660, 440, 620]],
         spikes: [[300, 620], [2000, 620], [3680, 620], [5360, 620], [7040, 620]],
         counters: [[1000, 280, 620, 240, 2], [2680, 280, 620, 240, 3], [4360, 280, 620, 240, 4],
-                   [6040, 280, 620, 240, 5], [7320, 340, 620, 125, 5]],
+                   [6040, 280, 620, 240, 5], [7320, 340, 620, -160, 5]],
         balls: [[650, 620], [2350, 620], [4030, 620], [5710, 620]],
-        rail: [150, 7320, 125], railSolid: true, railGuys: [[1000, -380]], tall: true },
+        rail: [150, 7320, -160], railSolid: true, railGuys: [[1000, -380]], tall: true },
 
       /* level 36: a laser guy shut in a glass box (he still shoots you through
          the glass). Low part first: two pits with moving platforms, ride
@@ -561,7 +561,7 @@
                 [5300, 140, 330], [5620, 170, 470], [5940, 140, 340]],
         lasers: [[1530, 330], [3450, 340], [5370, 330]],
         blades: [1100, 2000, 2900, 4100, 5700],
-        boss: [4700, 620], bossWait: true }
+        boss: [4700, 620], bossWait: true, giantGold: [420, 620] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -661,6 +661,8 @@
       goldApple = L.goldApple ? { x: L.goldApple[0], y: L.goldApple[1], eaten: false } : null;
       /* the Big Apple: you can't just walk into it - cut it with your sword and it's +100 (never gold) */
       bigApple = L.bigApple ? { x: L.bigApple[0], y: L.bigApple[1], eaten: false } : null;
+      /* the Giant Golden Apple: cut it like the Big Apple - full health plus 150 gold (250) */
+      giantGold = L.giantGold ? { x: L.giantGold[0], y: L.giantGold[1], eaten: false } : null;
       /* floating platforms (no spikes) */
       var PL = L.plats || [];
       for (i = 0; i < PL.length; i++) solids.push({ x: PL[i][0], y: PL[i][2], w: PL[i][1], h: 18, plat: true });
@@ -1513,9 +1515,10 @@
       /* dying puts your health back to what it was when the level began */
       p.hp = levelHp; p.gold = levelGold;
       hud.loseFrom = p.hp; hud.loseT = 0; hud.gainT = 0;
-      hud.frameExtra = p.gold ? GOLD_PX : 0; hud.breakT = 0; hud.shards = []; hud.regrow = p.gold ? 0 : 1;
+      hud.frameExtra = p.gold ? GOLD_PX * p.gold / GOLD_HP : 0; hud.breakT = 0; hud.shards = []; hud.regrow = p.gold ? 0 : 1;
       if (apple) apple.eaten = false;
       if (goldApple) goldApple.eaten = false;
+      if (giantGold) giantGold.eaten = false;
       resetDrops();
       for (var ci = 0; ci < counters.length; ci++) { counters[ci].y = counters[ci].y0; counters[ci].left = counters[ci].n; }
       resetCratesHome();
@@ -1548,20 +1551,23 @@
     function loadHp() {
       var v = NaN;
       try { v = parseInt(localStorage.getItem(HP_KEY), 10); } catch (e) {}
-      return isNaN(v) || v <= 0 ? MAX_HP : clamp(v, 1, p.gold ? MAX_HP + GOLD_HP : MAX_HP);
+      return isNaN(v) || v <= 0 ? MAX_HP : clamp(v, 1, MAX_HP + (p.gold || 0));
     }
     function saveGold(g) {
-      try { localStorage.setItem(GOLD_KEY, g ? '1' : '0'); } catch (e) {}
+      try { localStorage.setItem(GOLD_KEY, String(g === true ? GOLD_HP : (g || 0))); } catch (e) {}
     }
     function loadGold() {
-      try { return localStorage.getItem(GOLD_KEY) === '1'; } catch (e) { return false; }
+      /* how much gold you have past 100 (an old save's '1' is the normal 25) */
+      var v = 0;
+      try { v = parseInt(localStorage.getItem(GOLD_KEY), 10); } catch (e) {}
+      return isNaN(v) || v <= 0 ? 0 : v === 1 ? GOLD_HP : v;
     }
 
     function enterLevel(n) {
       buildLevel(n);
       saveLevel(n);
       /* health doesn't refill between levels */
-      levelHp = p.hp; levelGold = !!p.gold; levelBig = !!p.bigSword;
+      levelHp = p.hp; levelGold = p.gold || 0; levelBig = !!p.bigSword;
       saveHp(levelHp); saveGold(levelGold);
       try { localStorage.setItem(BIG_KEY, levelBig ? '1' : '0'); } catch (e) {}
       lines = []; ghosts = []; sparks = [];
@@ -1663,12 +1669,12 @@
         ctx.restore();
       }
     }
-    var apple = null, APPLE_HP = 30, levelHp = MAX_HP, bigApple = null, BIG_APPLE_HP = 100;
+    var apple = null, APPLE_HP = 30, levelHp = MAX_HP, bigApple = null, BIG_APPLE_HP = 100, giantGold = null, GIANT_GOLD_HP = 150;
     function bigAppleBox() { return { x: bigApple.x - 60, y: bigApple.y - 125, w: 120, h: 125 }; }
     /* golden apple: 25 extra health past 100, shown as a gold extension of
        the bar. Lose the gold and the metal frame grows back. */
     var goldApple = null, GOLD_HP = 25, GOLD_PX = 60, levelGold = false, levelBig = false;
-    function maxHp() { return MAX_HP + (p.gold ? GOLD_HP : 0); }
+    function maxHp() { return MAX_HP + (p.gold || 0); }
     /* health bar animation: loseFrom..hp is the white chunk you just lost
        (it goes 1s after the last hit), gainFrom..hp is a heal fading
        white -> green, flash is the red screen flash */
@@ -1680,7 +1686,7 @@
       p.hp = Math.max(0, p.hp - n);
       hud.loseT = 1;                    /* every new hit restarts the second */
       hud.flash = 1;
-      if (p.gold && p.hp <= MAX_HP) p.gold = false;   /* gold's gone: metal grows back */
+      if (p.gold && p.hp <= MAX_HP) p.gold = 0;   /* gold's gone: metal grows back */
     }
 
     /* ordinary healing never reaches the gold: it stops at 100 (and never
@@ -1695,10 +1701,10 @@
 
     /* the right end of the bar's metal frame snaps off in shards, then the
        bar stretches out in gold */
-    function eatGoldApple() {
+    function eatGoldApple(extra) {
       hud.gainFrom = p.hp;
-      p.gold = true;
-      p.hp = MAX_HP + GOLD_HP;
+      p.gold = extra || GOLD_HP;
+      p.hp = MAX_HP + p.gold;
       hud.gainT = 1;
       hud.breakT = 0.35;
       hud.shards = [];
@@ -2586,7 +2592,7 @@
       if (hud.tired > 0) hud.tired = Math.max(0, hud.tired - dt / 0.6);
       /* the frame: broken open, then stretching out (gold), or growing back */
       if (hud.breakT > 0) hud.breakT -= dt;
-      else hud.frameExtra = approach(hud.frameExtra, p.gold ? GOLD_PX : 0, (p.gold ? 150 : 110) * dt);
+      else hud.frameExtra = approach(hud.frameExtra, p.gold ? GOLD_PX * p.gold / GOLD_HP : 0, (p.gold ? 150 : 110) * dt);
       /* once the gold has gone, the broken metal grows back shut */
       if (p.gold) hud.regrow = 0;
       else if (hud.regrow < 1 && hud.frameExtra <= 0) hud.regrow = Math.min(1, hud.regrow + dt / 0.6);
@@ -2647,6 +2653,16 @@
             bigApple.eaten = true;
             gainHp(BIG_APPLE_HP);
             burst(bigApple.x, bigApple.y - 60, 30, ['#ff4d4d', '#ff8a7a', '#7bffb2', '#ffffff'], 420);
+            cam.shake = Math.max(cam.shake, 4);
+          }
+        }
+        if (giantGold && !giantGold.eaten && s >= 0.3 && s <= 0.6) {
+          var greach = p.bigSword ? 102 : 82;
+          var ghb = { x: p.face > 0 ? p.x - 10 : p.x - greach + 10, y: p.y - 155, w: greach, h: 170 };
+          if (boxesTouch(ghb, { x: giantGold.x - 60, y: giantGold.y - 125, w: 120, h: 125 })) {
+            giantGold.eaten = true;
+            eatGoldApple(GIANT_GOLD_HP);
+            burst(giantGold.x, giantGold.y - 60, 34, ['#ffd23a', '#fff4b0', '#ffffff'], 440);
             cam.shake = Math.max(cam.shake, 4);
           }
         }
@@ -3605,6 +3621,14 @@
         if (!p.dead && Math.abs(p.x - bigApple.x) < 160 && Math.abs(p.y - bigApple.y) < 10)
           drawKeyBubble({ x: bigApple.x - 18, y: bigApple.y - 175 + Math.sin(T * 3) * 3, w: 36, h: 32 }, 'I', '#ff4d4d');
       }
+      if (giantGold && !giantGold.eaten) {
+        ctx.save();
+        ctx.translate(giantGold.x, giantGold.y); ctx.scale(2.8, 2.8);
+        drawAppleAt(0, 0, 24, true);
+        ctx.restore();
+        if (!p.dead && Math.abs(p.x - giantGold.x) < 160 && Math.abs(p.y - giantGold.y) < 10)
+          drawKeyBubble({ x: giantGold.x - 18, y: giantGold.y - 175 + Math.sin(T * 3) * 3, w: 36, h: 32 }, 'I', '#ffc93a');
+      }
       if (goldApple) {
         /* the pedestal, with a golden beam while the apple's on it */
         var px = goldApple.x, py = goldApple.y;
@@ -4338,7 +4362,7 @@
       winBox.classList.remove('show');
       levelTag.classList.add('show');
       keys = {};
-      p.gold = fromLevel === 0 ? false : loadGold();
+      p.gold = fromLevel === 0 ? 0 : loadGold();
       p.bigSword = false;
       if (fromLevel > 0) { try { p.bigSword = localStorage.getItem(BIG_KEY) === '1'; } catch (e) {} }
       p.hp = fromLevel === 0 ? MAX_HP : loadHp();
