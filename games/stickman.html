@@ -571,7 +571,11 @@
 
       /* level 39: three purple bosses at once. No apple. */
       { w: 4200, goal: [4070, 620], needs: 'clear',
-        cols: [[0, 4200, 620]], bosses: [[1800, 620], [2700, 620], [3500, 620]] }
+        cols: [[0, 4200, 620]], bosses: [[1800, 620], [2700, 620], [3500, 620]] },
+
+      /* level 40: an apple, then ten red sword guys down a long room */
+      { w: 5600, goal: [5470, 620], needs: 'clear', apple: [420, 620],
+        cols: [[0, 5600, 620]], blades: [1200, 1600, 2000, 2400, 2800, 3200, 3600, 4000, 4400, 4800] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -1545,7 +1549,7 @@
       hud.frameExtra = p.gold ? GOLD_PX * p.gold / GOLD_HP : 0; hud.breakT = 0; hud.shards = []; hud.regrow = p.gold ? 0 : 1;
       if (apple) apple.eaten = false;
       if (goldApple) goldApple.eaten = false;
-      if (giantGold) giantGold.eaten = false;
+      if (giantGold) { giantGold.eaten = false; giantGold.bites = 0; }
       resetDrops();
       for (var ci = 0; ci < counters.length; ci++) { counters[ci].y = counters[ci].y0; counters[ci].left = counters[ci].n; }
       resetCratesHome();
@@ -2680,21 +2684,30 @@
         if (bigApple && !bigApple.eaten && s >= 0.3 && s <= 0.6) {
           var areach = p.bigSword ? 102 : 82;
           var ahb = { x: p.face > 0 ? p.x - 10 : p.x - areach + 10, y: p.y - 155, w: areach, h: 170 };
-          if (boxesTouch(ahb, bigAppleBox())) {
-            bigApple.eaten = true;
-            gainHp(BIG_APPLE_HP);
-            burst(bigApple.x, bigApple.y - 60, 30, ['#ff4d4d', '#ff8a7a', '#7bffb2', '#ffffff'], 420);
-            cam.shake = Math.max(cam.shake, 4);
+          if (boxesTouch(ahb, bigAppleBox()) && bigApple.lastSwing !== p.swingId) {
+            /* three munches: a bite, then three bites and a chewed stem, then gone */
+            bigApple.lastSwing = p.swingId;
+            bigApple.bites = (bigApple.bites || 0) + 1;
+            if (bigApple.bites >= 3) {
+              bigApple.eaten = true;
+              gainHp(BIG_APPLE_HP);
+              burst(bigApple.x, bigApple.y - 60, 30, ['#ff4d4d', '#ff8a7a', '#7bffb2', '#ffffff'], 420);
+              cam.shake = Math.max(cam.shake, 4);
+            } else burst(bigApple.x + p.face * -40, bigApple.y - 70, 12, ['#fff1d6', '#ff4d4d', '#ffffff'], 260);
           }
         }
         if (giantGold && !giantGold.eaten && !giantGold.hidden && s >= 0.3 && s <= 0.6) {
           var greach = p.bigSword ? 102 : 82;
           var ghb = { x: p.face > 0 ? p.x - 10 : p.x - greach + 10, y: p.y - 155, w: greach, h: 170 };
-          if (boxesTouch(ghb, { x: giantGold.x - 60, y: giantGold.y - 125, w: 120, h: 125 })) {
-            giantGold.eaten = true;
-            eatGoldApple(GIANT_GOLD_HP);
-            burst(giantGold.x, giantGold.y - 60, 34, ['#ffd23a', '#fff4b0', '#ffffff'], 440);
-            cam.shake = Math.max(cam.shake, 4);
+          if (boxesTouch(ghb, { x: giantGold.x - 60, y: giantGold.y - 125, w: 120, h: 125 }) && giantGold.lastSwing !== p.swingId) {
+            giantGold.lastSwing = p.swingId;
+            giantGold.bites = (giantGold.bites || 0) + 1;
+            if (giantGold.bites >= 3) {
+              giantGold.eaten = true;
+              eatGoldApple(GIANT_GOLD_HP);
+              burst(giantGold.x, giantGold.y - 60, 34, ['#ffd23a', '#fff4b0', '#ffffff'], 440);
+              cam.shake = Math.max(cam.shake, 4);
+            } else burst(giantGold.x + p.face * -40, giantGold.y - 70, 12, ['#fff3c4', '#ffd23a', '#ffffff'], 260);
           }
         }
         for (var ei = 0; ei < enemies.length; ei++) {
@@ -3652,7 +3665,7 @@
       if (bigApple && !bigApple.eaten) {
         ctx.save();
         ctx.translate(bigApple.x, bigApple.y); ctx.scale(2.8, 2.8);
-        drawAppleAt(0, 0, 24, false);
+        drawAppleAt(0, 0, 24, false, bigApple.bites || 0);
         ctx.restore();
         /* an I bubble (swing) when you're next to it */
         if (!p.dead && Math.abs(p.x - bigApple.x) < 160 && Math.abs(p.y - bigApple.y) < 10)
@@ -3661,7 +3674,7 @@
       if (giantGold && !giantGold.eaten && !giantGold.hidden) {
         ctx.save();
         ctx.translate(giantGold.x, giantGold.y); ctx.scale(2.8, 2.8);
-        drawAppleAt(0, 0, 24, true);
+        drawAppleAt(0, 0, 24, true, giantGold.bites || 0);
         ctx.restore();
         if (!p.dead && Math.abs(p.x - giantGold.x) < 160 && Math.abs(p.y - giantGold.y) < 10)
           drawKeyBubble({ x: giantGold.x - 18, y: giantGold.y - 175 + Math.sin(T * 3) * 3, w: 36, h: 32 }, 'I', '#ffc93a');
@@ -3692,7 +3705,7 @@
     }
 
     /* big, glossy, floating apple; gold = the golden one */
-    function drawAppleAt(ax, groundY, lift, gold) {
+    function drawAppleAt(ax, groundY, lift, gold, bites) {
       var bob = Math.sin(T * 2.2), x = ax, y = groundY - lift + bob * 6, i;
       var apple = { x: ax, y: groundY };
       ctx.save();
@@ -3709,6 +3722,14 @@
       var body = ctx.createRadialGradient(x - 8, y - 8, 3, x, y, 26);
       if (gold) { body.addColorStop(0, '#fff6c2'); body.addColorStop(0.45, '#ffc21f'); body.addColorStop(1, '#9a6200'); }
       else { body.addColorStop(0, '#ff8a7a'); body.addColorStop(0.45, '#f02a24'); body.addColorStop(1, '#8e0d10'); }
+      /* munched (giant fruits): bites taken out of the side, flesh showing */
+      var BT = bites >= 2 ? [[24, 2], [-24, 4], [2, 25]] : bites === 1 ? [[24, 2]] : [], bi;
+      if (BT.length) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(x - 70, y - 70, 140, 140);
+        for (bi = 0; bi < BT.length; bi++) { ctx.moveTo(x + BT[bi][0] + 11, y + BT[bi][1]); ctx.arc(x + BT[bi][0], y + BT[bi][1], 11, 0, Math.PI * 2); }
+        ctx.clip('evenodd');
+      }
       ctx.fillStyle = body;
       ctx.beginPath(); ctx.arc(x - 8, y + 1, 18, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(x + 8, y + 1, 18, 0, Math.PI * 2); ctx.fill();
@@ -3718,8 +3739,25 @@
       ctx.beginPath(); ctx.ellipse(x - 11, y - 7, 4, 7, -0.5, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = 'rgba(255,255,255,0.6)';
       ctx.beginPath(); ctx.arc(x - 5, y - 13, 2, 0, Math.PI * 2); ctx.fill();
-      /* stem + leaf */
+      if (BT.length) {
+        /* the pale bitten flesh around each bite */
+        ctx.beginPath();
+        ctx.arc(x - 8, y + 1, 18, 0, Math.PI * 2); ctx.moveTo(x + 26, y + 1);
+        ctx.arc(x + 8, y + 1, 18, 0, Math.PI * 2); ctx.moveTo(x + 17, y + 6);
+        ctx.arc(x, y + 6, 17, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.fillStyle = gold ? '#fff3c4' : '#fff1d6';
+        for (bi = 0; bi < BT.length; bi++) { ctx.beginPath(); ctx.arc(x + BT[bi][0], y + BT[bi][1], 15, 0, Math.PI * 2); ctx.fill(); }
+        ctx.restore();
+      }
       ctx.strokeStyle = '#6b4220'; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
+      if (bites >= 2) {
+        /* chewed stem: short and ragged, leaf gone */
+        ctx.beginPath(); ctx.moveTo(x, y - 13); ctx.lineTo(x + 1, y - 18); ctx.lineTo(x - 1, y - 20); ctx.lineTo(x + 2, y - 22); ctx.stroke();
+        ctx.restore();
+        return;
+      }
+      /* stem + leaf */
       ctx.beginPath(); ctx.moveTo(x, y - 13); ctx.quadraticCurveTo(x + 1, y - 22, x + 5, y - 27); ctx.stroke();
       var leaf = ctx.createLinearGradient(x + 3, y - 30, x + 24, y - 16);
       leaf.addColorStop(0, '#9dffb8'); leaf.addColorStop(1, '#2a9e5e');
