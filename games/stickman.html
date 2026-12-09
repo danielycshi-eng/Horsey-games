@@ -575,7 +575,10 @@
 
       /* level 40: an apple, then ten red sword guys down a long room */
       { w: 5600, goal: [5470, 620], needs: 'clear', apple: [420, 620],
-        cols: [[0, 5600, 620]], blades: [1200, 1600, 2000, 2400, 2800, 3200, 3600, 4000, 4400, 4800] }
+        cols: [[0, 5600, 620]], blades: [1200, 1600, 2000, 2400, 2800, 3200, 3600, 4000, 4400, 4800],
+        /* secret: wait 10s after the last one - purple flash, and a purple guy
+           is back at the start. Beat him for an Experience Pearl. */
+        lurkBoss: [420, 620] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -1632,7 +1635,7 @@
       if (need === 'key') return !!p.hasKey;
       if (need === 'bigsword') return !!p.bigSword;
       if (need === 'clear') {
-        for (var i = 0; i < enemies.length; i++) if (!enemies[i].dead) return false;
+        for (var i = 0; i < enemies.length; i++) if (!enemies[i].dead && !enemies[i].lurk) return false;
         return true;
       }
       return true;
@@ -1648,7 +1651,7 @@
     /* the fortress sword: 25 damage, 50 on a crit, and it reaches further */
     var BIG_LEN = 60, BIG_DMG = 25, BIG_CRIT = 50, FORT_ROOM = 16;
     var cage = null, bigTaken = false, arrows = [], ARROW_DMG = 10, ARCHER_HP = 150;
-    var npc = null, talk = null, talkDone = false;
+    var npc = null, talk = null, talkDone = false, lurkT = 0, lurkOut = false;
     /* fortress: after 2 deaths the green stickman turns up and a secret
        exit opens at the far end. Kill everyone and the sniper comes out. */
     var fortDeaths = 0, secretOpen = false, secretDoor = null, sniper = null, snipes = [];
@@ -1847,6 +1850,7 @@
       }
       shocks = [];
       arrows = [];
+      lurkT = 0; lurkOut = false; hud.purple = 0;
       for (i = 0; i < enemies.length; i++) animateEnemy(enemies[i], 0);
     }
 
@@ -2768,6 +2772,22 @@
         }
       }
 
+      /* the secret purple guy: everyone down, then 10 seconds of waiting */
+      var LL = LEVELS[level];
+      if (LL.lurkBoss && !lurkOut && !p.dead) {
+        var allDown = true;
+        for (i = 0; i < enemies.length; i++) if (!enemies[i].dead) allDown = false;
+        lurkT = allDown ? lurkT + dt : 0;
+        if (lurkT >= 10) {
+          lurkOut = true; hud.purple = 1;
+          var lb = makeEnemy(LL.lurkBoss[0], LL.lurkBoss[1], true, false, 'boss');
+          lb.hp = lb.maxHp = BOSS_HP; lb.mode = 'post'; lb.stompCool = 4; lb.lurk = true; lb.pearl = true;
+          animateEnemy(lb, 0);
+          enemies.push(lb);
+        }
+      }
+      if (hud.purple > 0) hud.purple = Math.max(0, hud.purple - dt / 1.2);
+
       /* walking up to the green stickman starts the talk */
       if (npc && !talkDone && !talk && !p.dead && p.x > npc.x - 240) {
         var PV = LEVELS[level].preview;
@@ -3646,6 +3666,10 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (hud.flash > 0) {
         ctx.fillStyle = 'rgba(255,30,30,' + (0.32 * hud.flash) + ')';
+        ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+      }
+      if (hud.purple > 0) {
+        ctx.fillStyle = 'rgba(180,92,255,' + (0.55 * hud.purple) + ')';
         ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
       }
       if (hud.tired > 0) {
