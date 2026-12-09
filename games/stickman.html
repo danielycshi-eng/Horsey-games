@@ -547,7 +547,21 @@
         counters: [[2700, 260, 1000, 680, 2], [3860, 320, 680, 180, 5], [5640, 460, 680, 180, 6]],
         balls: [[3300, 680], [4800, 680], [5350, 680]],
         crates: [[450, 1000], [4330, 180]],
-        pearls: [[7060, -450], [7160, -450], [7260, -450]] }
+        pearls: [[7060, -450], [7160, -450], [7260, -450]] },
+
+      /* level 37: everyone at once, spread out down a long room - three laser
+         guys on the platforms, five sword guys on the ground and the purple
+         boss further in (he waits until you get close). Door opens once
+         everyone's down. */
+      { w: 6600, goal: [6470, 620], needs: 'clear',
+        cols: [[0, 6600, 620]],
+        plats: [[480, 150, 480], [820, 130, 350], [1140, 160, 480], [1460, 140, 330], [1780, 170, 470],
+                [2100, 140, 340], [2420, 160, 470], [2740, 140, 330], [3060, 170, 470], [3380, 140, 340],
+                [3700, 160, 470], [4020, 140, 330], [4340, 170, 470], [4660, 140, 340], [4980, 160, 470],
+                [5300, 140, 330], [5620, 170, 470], [5940, 140, 340]],
+        lasers: [[1530, 330], [3450, 340], [5370, 330]],
+        blades: [1100, 2000, 2900, 4100, 5700],
+        boss: [4700, 620], bossWait: true }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -1787,7 +1801,7 @@
       }
       if (L.boss) {
         var bo = makeEnemy(L.boss[0], L.boss[1], true, false, 'boss');
-        bo.hp = bo.maxHp = BOSS_HP; bo.mode = 'fight'; bo.stompCool = 4;
+        bo.hp = bo.maxHp = BOSS_HP; bo.mode = L.bossWait ? 'post' : 'fight'; bo.stompCool = 4;
         enemies.push(bo);
       }
       shocks = [];
@@ -2014,6 +2028,7 @@
         /* on his tower (or at his spot), watching you */
         if (alive) e.face = dx >= 0 ? 1 : -1;
         if (e.kind === 'blade' && alive && Math.abs(dx) < 560 && Math.abs(above) < 220) e.mode = 'fight';
+        if (e.kind === 'boss' && alive && Math.abs(dx) < 900) e.mode = 'fight';
         var toPost = e.sx - e.x;
         e.vx = approach(e.vx, Math.abs(toPost) > 8 ? (toPost > 0 ? 160 : -160) : 0, 1800 * dt);
       } else {
