@@ -525,9 +525,9 @@
                [4640, 500, 240], [5140, 900, 620], [6320, 500, 240], [6820, 500, 620], [7660, 440, 620]],
         spikes: [[300, 620], [2000, 620], [3680, 620], [5360, 620], [7040, 620]],
         counters: [[1000, 280, 620, 240, 2], [2680, 280, 620, 240, 3], [4360, 280, 620, 240, 4],
-                   [6040, 280, 620, 240, 5], [7320, 340, 620, -160, 5]],
+                   [6040, 280, 620, 240, 5], [7320, 340, 620, 120, 5]],
         balls: [[650, 620], [2350, 620], [4030, 620], [5710, 620]],
-        rail: [150, 7320, -160], railSolid: true, railGuys: [[1000, -380]], tall: true },
+        rail: [150, 7320, 120], railSolid: true, railGuys: [[1000, -380]], tall: true },
 
       /* level 36: a laser guy shut in a glass box (he still shoots you through
          the glass). Low part first: two pits with moving platforms, ride
@@ -549,7 +549,13 @@
         crates: [[450, 1000], [4330, 180]],
         pearls: [[7060, -450], [7160, -450], [7260, -450]] },
 
-      /* level 37: everyone at once, spread out down a long room - three laser
+      /* level 37: the green stickman again, with a warning and a gift - his
+         only Giant Golden Apple, which appears on his last line. Cut it with
+         your sword: full health plus 150 gold (250). */
+      { w: 2600, goal: [2470, 620], npc: [1100, 620], giftLines: true, giantGold: [1450, 620],
+        cols: [[0, 2600, 620]] },
+
+      /* level 38: everyone at once, spread out down a long room - three laser
          guys on the platforms, five sword guys on the ground and the purple
          boss further in (he waits until you get close). Door opens once
          everyone's down. */
@@ -561,7 +567,7 @@
                 [5300, 140, 330], [5620, 170, 470], [5940, 140, 340]],
         lasers: [[1530, 330], [3450, 340], [5370, 330]],
         blades: [1100, 2000, 2900, 4100, 5700],
-        boss: [4700, 620], bossWait: true, giantGold: [420, 620] }
+        boss: [4700, 620], bossWait: true }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -662,7 +668,7 @@
       /* the Big Apple: you can't just walk into it - cut it with your sword and it's +100 (never gold) */
       bigApple = L.bigApple ? { x: L.bigApple[0], y: L.bigApple[1], eaten: false } : null;
       /* the Giant Golden Apple: cut it like the Big Apple - full health plus 150 gold (250) */
-      giantGold = L.giantGold ? { x: L.giantGold[0], y: L.giantGold[1], eaten: false } : null;
+      giantGold = L.giantGold ? { x: L.giantGold[0], y: L.giantGold[1], eaten: false, hidden: !!L.giftLines } : null;
       /* floating platforms (no spikes) */
       var PL = L.plats || [];
       for (i = 0; i < PL.length; i++) solids.push({ x: PL[i][0], y: PL[i][2], w: PL[i][1], h: 18, plat: true });
@@ -673,7 +679,7 @@
       bigTaken = false;
       npc = L.npc ? { x: L.npc[0], y: L.npc[1], face: -1, pose: null, J: null } : null;
       talk = null; talkDone = false; arrows = [];
-      if (npc) npc.lines = TALK_LINES;
+      if (npc) npc.lines = L.giftLines ? GIFT_LINES : TALK_LINES;
       secretOpen = false; fortDeaths = 0; sniper = null; snipes = [];
       secretDoor = L.secret ? { x: L.secret[0] - 22, y: L.secret[1] - 84, w: 44, h: 84 } : null;
     }
@@ -1167,6 +1173,23 @@
         var ny = approach(c.y, up ? c.y1 : c.y0, COUNTER_SPEED * dt), dy = ny - c.y;
         if (!dy) continue;
         var youOnDirect = standingOn(c) || (p.onBall && p.onBall.on === c);
+        var youRide = youOnDirect;
+        for (var ck = 0; ck < crates.length; ck++) if (crates[ck].on === c && standingOn(crates[ck])) youRide = true;
+        /* going up: stop before it squashes you (or a ball) into something overhead */
+        if (dy < 0) {
+          var stopAt = function (x0, x1, top) {
+            for (var si = 0; si < solids.length; si++) {
+              var so = solids[si];
+              if (so === c || so.on === c || x1 <= so.x || x0 >= so.x + so.w) continue;
+              var bot = so.y + so.h;
+              if (bot <= top + 0.5) dy = Math.max(dy, bot - top);
+            }
+          };
+          if (youRide && !p.dead) stopAt(p.x - PW / 2, p.x + PW / 2, p.y - PH);
+          for (var bk = 0; bk < balls.length; bk++) if (balls[bk].on === c) stopAt(balls[bk].x - balls[bk].r, balls[bk].x + balls[bk].r, balls[bk].y - balls[bk].r);
+          if (dy >= 0) continue;
+          ny = c.y + dy;
+        }
         if (youOnDirect) p.y += dy;
         for (var bi = 0; bi < balls.length; bi++) if (balls[bi].on === c) balls[bi].y += dy;
         for (var cj = 0; cj < crates.length; cj++) if (crates[cj].on === c) {
@@ -1627,6 +1650,9 @@
     var TALK_LINES = ['Wow! What are you doing here?', 'Enemy base is up ahead!',
                       'But they do have a good sword...', "But it's guarded heavily.",
                       'You will have to fight for it!'];
+    var GIFT_LINES = ['The next few levels are very hard', 'The giant boss base is coming up soon',
+                      "I wouldn't go near it", 'But I can give you a gift.', 'I present to you...',
+                      'MY ONLY GIANT GOLDEN APPLE!!!!'];
     var RED = '#ff3b3b';
     var enemies = [], keyItem = null, pedestal = null, swordTaken = false, booms = [];
     /* the purple boss: 1.5x size, 500 health, a 30-damage club */
@@ -2656,7 +2682,7 @@
             cam.shake = Math.max(cam.shake, 4);
           }
         }
-        if (giantGold && !giantGold.eaten && s >= 0.3 && s <= 0.6) {
+        if (giantGold && !giantGold.eaten && !giantGold.hidden && s >= 0.3 && s <= 0.6) {
           var greach = p.bigSword ? 102 : 82;
           var ghb = { x: p.face > 0 ? p.x - 10 : p.x - greach + 10, y: p.y - 155, w: greach, h: 170 };
           if (boxesTouch(ghb, { x: giantGold.x - 60, y: giantGold.y - 125, w: 120, h: 125 })) {
@@ -2728,6 +2754,12 @@
       if (npc && !talkDone && !talk && !p.dead && p.x > npc.x - 240) {
         var PV = LEVELS[level].preview;
         startTalk(npc.lines, PV ? { 2: PV[0], 3: PV[0] } : {});
+      }
+      /* "MY ONLY GIANT GOLDEN APPLE!!!!" - and there it is */
+      if (giantGold && giantGold.hidden && (talkDone || (talk && talk.lines === GIFT_LINES && talk.i === GIFT_LINES.length - 1))) {
+        giantGold.hidden = false;
+        burst(giantGold.x, giantGold.y - 60, 40, ['#ffd23a', '#fff4b0', '#ffffff'], 520);
+        cam.shake = Math.max(cam.shake, 8);
       }
       if (talk) {
         var tl = talk.lines[talk.i];
@@ -3621,7 +3653,7 @@
         if (!p.dead && Math.abs(p.x - bigApple.x) < 160 && Math.abs(p.y - bigApple.y) < 10)
           drawKeyBubble({ x: bigApple.x - 18, y: bigApple.y - 175 + Math.sin(T * 3) * 3, w: 36, h: 32 }, 'I', '#ff4d4d');
       }
-      if (giantGold && !giantGold.eaten) {
+      if (giantGold && !giantGold.eaten && !giantGold.hidden) {
         ctx.save();
         ctx.translate(giantGold.x, giantGold.y); ctx.scale(2.8, 2.8);
         drawAppleAt(0, 0, 24, true);
@@ -4135,7 +4167,14 @@
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 24px sans-serif';
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      ctx.fillText(line, bx + 24, by + bh / 2);
+      if (talk.lines === GIFT_LINES && talk.i === GIFT_LINES.length - 1) {
+        /* shaking with excitement: every letter jitters */
+        ctx.fillStyle = '#ffd23a';
+        for (var ci = 0, cx = bx + 24; ci < line.length; ci++) {
+          ctx.fillText(line[ci], cx + (Math.random() - 0.5) * 5, by + bh / 2 + (Math.random() - 0.5) * 5);
+          cx += ctx.measureText(line[ci]).width;
+        }
+      } else ctx.fillText(line, bx + 24, by + bh / 2);
       if (talk.shown >= talk.lines[talk.i].length && Math.floor(T * 2.5) % 2 === 0) {
         ctx.fillStyle = '#4fe08f';
         ctx.beginPath();
