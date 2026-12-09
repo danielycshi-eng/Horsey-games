@@ -412,18 +412,18 @@
          across, and no pillar can be skipped: jump + double jump + dash only
          carries ~650 (measured), so the dash can't jump past them. R puts the ball (and the counters) back if it ends
          up somewhere useless, so nothing can softlock. Walls next to the
-         counters are 320 tall: a double jump only reaches 280. */
+         counters are 380 tall: a double jump only reaches 280, and even standing on a ball you cannot get up there. */
 
       /* level 25: double jumps to a pillar and a spiked landing, a moving
          platform, then push the ball off the ledge onto the low 2-counter
          (it rolls to the wall), jump down after it and ride up. Then a
          double jump to a tiny pillar, a dash gap and a spike run. */
       { w: 4900, goal: [4770, 620],
-        cols: [[0, 360, 620], [720, 70, 560], [1160, 260, 620], [2370, 500, 620], [3050, 300, 300],
+        cols: [[0, 360, 620], [720, 70, 560], [1160, 260, 620], [2370, 500, 620], [3050, 300, 240],
                [3350, 90, 620], [3810, 60, 600], [4430, 470, 620]],
         spikes: [[1300, 620], [4550, 620], [4690, 620]],
         movers: [[1520, 2270, 600, 100, 2.9]],
-        counters: [[2870, 180, 700, 300, 2]],
+        counters: [[2870, 180, 700, 240, 2]],
         ball: [2550, 620] },
 
       /* level 26: three moving platforms at alternating heights, then the
@@ -431,19 +431,19 @@
          the low 2-counter, drop after it and ride up. A spike, a double jump
          to a pillar and a dash gap to the door. */
       { w: 5900, goal: [5740, 620],
-        cols: [[0, 300, 620], [2780, 300, 620], [3220, 400, 320], [3820, 300, 300], [4120, 300, 620],
+        cols: [[0, 300, 620], [2780, 300, 620], [3220, 400, 420], [3820, 300, 60], [4120, 300, 620],
                [4800, 80, 620], [5440, 460, 620]],
         spikes: [[4240, 620]],
         movers: [[380, 1080, 600, 100, 4.2], [1180, 1880, 560, 100, 4.2], [1980, 2680, 600, 100, 4.2]],
-        counters: [[3080, 140, 620, 320, 1], [3620, 200, 700, 300, 2]],
-        ball: [3500, 320] },
+        counters: [[3080, 140, 620, 420, 1], [3620, 200, 700, 60, 2]],
+        ball: [3500, 420], tall: true },
 
       /* level 27: harder. A tiny pillar, a landing with spikes on both edges,
          then roll the ball onto the 2-counter: with you on it too it rises
          halfway (460), and from there a jump reaches the wall top (300). Two
          fast moving platforms, a dash gap, a double jump. */
       { w: 5900, goal: [5770, 620],
-        cols: [[0, 320, 620], [650, 60, 620], [1060, 260, 560], [1690, 480, 620], [2370, 300, 300],
+        cols: [[0, 320, 620], [650, 60, 620], [1060, 260, 560], [1690, 480, 620], [2370, 300, 240],
                [4370, 100, 620], [5030, 70, 600], [5470, 430, 620]],
         spikes: [[1077, 560], [1303, 560]],
         movers: [[2770, 3470, 600, 100, 4.0], [3570, 4270, 560, 90, 4.0]],
@@ -457,10 +457,10 @@
          platform, a pillar, a dash gap, a double jump, one last spike. */
       { w: 5600, goal: [5480, 620],
         cols: [[0, 260, 620], [560, 50, 600], [930, 50, 560], [1300, 50, 600], [2300, 400, 620],
-               [2880, 300, 300], [4180, 60, 560], [4800, 60, 620], [5240, 360, 620]],
+               [2880, 300, 240], [4180, 60, 560], [4800, 60, 620], [5240, 360, 620]],
         spikes: [[2450, 620], [2580, 620], [5360, 620]],
         movers: [[1450, 2200, 600, 80, 2.3], [3280, 4080, 600, 80, 2.2]],
-        counters: [[2700, 180, 700, 300, 2]],
+        counters: [[2700, 180, 700, 240, 2]],
         ball: [2370, 620] },
 
       /* level 29: the boss. A big purple guy with a club (30 damage, 500
@@ -521,11 +521,11 @@
          the last 5-counter (all 4 balls + you) lifts you onto the laser
          guy's platform - kill him for the Experience Pearl. */
       { w: 8100, goal: [7980, 620], counterRide: true,
-        cols: [[0, 1000, 620], [1280, 500, 300], [1780, 900, 620], [2960, 500, 300], [3460, 900, 620],
-               [4640, 500, 300], [5140, 900, 620], [6320, 500, 300], [6820, 500, 620], [7660, 440, 620]],
+        cols: [[0, 1000, 620], [1280, 500, 240], [1780, 900, 620], [2960, 500, 240], [3460, 900, 620],
+               [4640, 500, 240], [5140, 900, 620], [6320, 500, 240], [6820, 500, 620], [7660, 440, 620]],
         spikes: [[300, 620], [2000, 620], [3680, 620], [5360, 620], [7040, 620]],
-        counters: [[1000, 280, 620, 300, 2], [2680, 280, 620, 300, 3], [4360, 280, 620, 300, 4],
-                   [6040, 280, 620, 300, 5], [7320, 340, 620, 125, 5]],
+        counters: [[1000, 280, 620, 240, 2], [2680, 280, 620, 240, 3], [4360, 280, 620, 240, 4],
+                   [6040, 280, 620, 240, 5], [7320, 340, 620, 125, 5]],
         balls: [[650, 620], [2350, 620], [4030, 620], [5710, 620]],
         rail: [150, 7320, 125], railSolid: true, railGuys: [[1000, -380]] },
 
@@ -541,13 +541,13 @@
         cols: [[0, 900, 1000], [1600, 400, 1000], [2460, 240, 1000], [2960, 900, 680], [4180, 1460, 680]],
         /* one solid staircase from the 6-counter up past the top of the screen:
            [x, top y, step width, step height, steps, ledge width] */
-        stairs: [6100, 360, 60, 45, 14, 460],
+        stairs: [6100, 180, 60, 45, 14, 460],
         movers: [[900, 1600, 1000, 240, 6.0, 1.5], [2000, 2460, 1000, 240, 5.0, 1.5]],
-        plats: [[4180, 300, 360], [5048, 44, 540]],   /* the door ledge is only as wide as the door: land on it and you leave */
-        counters: [[2700, 260, 1000, 680, 2], [3860, 320, 680, 360, 5], [5640, 460, 680, 360, 6]],
+        plats: [[4180, 300, 180], [5048, 44, 540]],   /* the door ledge is only as wide as the door: land on it and you leave */
+        counters: [[2700, 260, 1000, 680, 2], [3860, 320, 680, 180, 5], [5640, 460, 680, 180, 6]],
         balls: [[3300, 680], [4800, 680], [5350, 680]],
-        crates: [[450, 1000], [4330, 360]],
-        pearls: [[7060, -270], [7160, -270], [7260, -270]] }
+        crates: [[450, 1000], [4330, 180]],
+        pearls: [[7060, -450], [7160, -450], [7260, -450]] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -2929,8 +2929,8 @@
     /* two-floor rooms: the camera drops with you once you're down the shaft */
     function cameraTargetY() {
       var L = LEVELS[level];
-      if (!L.depth || state === 'menu') return 0;
-      return clamp(p.y > 700 ? L.depth : 0, p.y - 700, p.y - 150);
+      if ((!L.depth && !L.tall) || state === 'menu') return 0;
+      return clamp(p.y > 700 ? (L.depth || 0) : 0, p.y - 700, p.y - 150);
     }
 
     function updateCamera(dt) {
@@ -2942,7 +2942,7 @@
         return;
       }
       cam.y += (cameraTargetY() - cam.y) * (1 - Math.exp(-8 * dt));
-      if (LEVELS[level].depth) cam.y = clamp(cam.y, p.y - 720, p.y - 120);
+      if (LEVELS[level].depth || LEVELS[level].tall) cam.y = clamp(cam.y, p.y - 720, p.y - 120);
       if (state !== 'menu') cam.look += (p.face * LOOK - cam.look) * (1 - Math.exp(-3 * dt));
       var target = cameraTarget();
       cam.x += (target - cam.x) * (1 - Math.exp(-6 * dt));
