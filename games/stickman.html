@@ -567,7 +567,11 @@
                 [5300, 140, 330], [5620, 170, 470], [5940, 140, 340]],
         lasers: [[1530, 330], [3450, 340], [5370, 330]],
         blades: [1100, 2000, 2900, 4100, 5700],
-        boss: [4700, 620], bossWait: true }
+        boss: [4700, 620], bossWait: true },
+
+      /* level 39: three purple bosses at once. No apple. */
+      { w: 4200, goal: [4070, 620], needs: 'clear',
+        cols: [[0, 4200, 620]], bosses: [[1800, 620], [2700, 620], [3500, 620]] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -1831,9 +1835,10 @@
         rg.pearl = !!L.railSolid;
         enemies.push(rg);
       }
-      if (L.boss) {
-        var bo = makeEnemy(L.boss[0], L.boss[1], true, false, 'boss');
-        bo.hp = bo.maxHp = BOSS_HP; bo.mode = L.bossWait ? 'post' : 'fight'; bo.stompCool = 4;
+      var BS = L.bosses || (L.boss ? [L.boss] : []);
+      for (i = 0; i < BS.length; i++) {
+        var bo = makeEnemy(BS[i][0], BS[i][1], true, false, 'boss');
+        bo.hp = bo.maxHp = BOSS_HP; bo.mode = L.bossWait ? 'post' : 'fight'; bo.stompCool = 4 + i * 2.5;
         enemies.push(bo);
       }
       shocks = [];
