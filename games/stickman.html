@@ -2780,7 +2780,7 @@
       greed: { name: 'Greed Essence', color: '#4fe08f', desc: '30% more Gold from drops, but 30% less XP' }
     };
     var SHOP_ITEMS = [
-      { id: 'juice', name: 'Apple Juice', gold: 300, shards: 0, desc: 'Juice pressed from giant apples, revives you when you die to enemies' },
+      { id: 'juice', name: 'Apple Juice', gold: 400, shards: 0, desc: 'Juice pressed from giant apples, revives you when you die to enemies' },
       { id: 'gapple', name: 'Golden Apple', gold: 100, shards: 0, desc: 'Same as a regular golden apple - eaten right away' },
       { id: 'giant', name: 'Giant Golden Apple', gold: 1000, shards: 0, desc: 'Full health plus 150 extra - eaten right away' },
       { id: 'iron', name: 'Iron Essence', gold: 1000, shards: 1, desc: ESSENCES.iron.desc },
@@ -4164,6 +4164,7 @@
     }
     function drawRevive() {
       var W = canvas.width / dpr, H = canvas.height / dpr;
+      dimScreen();
       ctx.save();
       ctx.fillStyle = 'rgba(8,12,32,0.85)'; ctx.strokeStyle = '#ff5a4a'; ctx.lineWidth = 3;
       var bw = Math.min(560, W - 32), bx = (W - bw) / 2, by = H * 0.38;
