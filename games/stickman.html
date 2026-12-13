@@ -9,7 +9,7 @@
   <style>
     body { overflow: hidden; margin: 0; background: #0a0e27; display: block; }
     canvas { display: block; position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
-    .back-link { z-index: 30; top: 116px; left: 24px; }
+    .back-link { z-index: 30; top: 140px; left: 24px; }
 
     #menu {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 20;
@@ -156,6 +156,11 @@
     var FLIP_T = 0.25;
     var JUMP = 860, DASH = 1150, DASH_T = 0.16, DASH_CD = 0.55;
     var MAX_STAM = 100, DASH_COST = 30, STAM_REGEN = 10;   /* endurance: a dash costs 30, refills 10/s */
+    /* Essences (bought in the shop): one on at a time, O to switch */
+    var essence = '';
+    try { essence = localStorage.getItem('stickman_essence') || ''; } catch (e) {}
+    function maxStam() { return essence === 'energy' ? MAX_STAM * 1.5 : MAX_STAM; }
+    function runSpeed() { return essence === 'energy' ? RUN * 0.85 : RUN; }
     var PW = 22, PH = 98, TOOTH = 34;
     var LEN = { thigh: 23, shin: 23, upper: 17, fore: 17, torso: 30, head: 11 };
     var LEG = LEN.thigh + LEN.shin;
@@ -648,6 +653,11 @@
       { w: 2600, goal: [2470, 620], npc: [1100, 620],
         talk: ["Whoa! What're you doin' here?", "Well, yur her now, so...", "Hey, you hear about da boss base up ahead?",
                "Good thing my ol' buddy's gotcha!", "His shop's right der, go on."],
+        cols: [[0, 2600, 620]] },
+
+      /* level 50: the shop. Walk up to the stand to buy things with Gold and
+         Experience Pearl Shards. */
+      { w: 2600, goal: [2470, 620], shop: [1300, 620],
         cols: [[0, 2600, 620]] }
     ];
 
@@ -749,6 +759,8 @@
       /* the Big Apple: you can't just walk into it - cut it with your sword and it's +100 (never gold) */
       bigApple = L.bigApple ? { x: L.bigApple[0], y: L.bigApple[1], eaten: false } : null;
       /* the Giant Golden Apple: cut it like the Big Apple - full health plus 150 gold (250) */
+      shop = L.shop ? { x: L.shop[0], y: L.shop[1], armed: true, J: null } : null;
+      shopOpen = false; essMenu = false;
       giantGold = L.giantGold ? { x: L.giantGold[0], y: L.giantGold[1], eaten: false, hidden: !!L.giftLines } : null;
       /* floating platforms (no spikes) */
       var PL = L.plats || [];
@@ -940,7 +952,7 @@
       p.jumping = false; p.cut = false;
       p.airJumps = 1; p.flip = 0;
       p.dead = false; p.deadT = 0;
-      p.dashT = 0; p.cool = 0; p.canDash = true; p.stam = MAX_STAM; hud.stamFrom = MAX_STAM; hud.stamT = 0;
+      p.dashT = 0; p.cool = 0; p.canDash = true; p.stam = maxStam(); hud.stamFrom = maxStam(); hud.stamT = 0;
       p.landT = 0; p.landAmt = 0; p.phase = 0; p.plant = 1;
       p.inv = 0; p.stun = 0; p.belt = false;   /* health carries over; respawn() handles it */
       p.swingT = 0; p.swingCool = 0; p.swingBuf = 0; p.swingHit = false; p.trail = [];
@@ -1511,6 +1523,9 @@
       /* a spike or the pit takes everything that's left: the whole bar goes white */
       if (p.hp > 0) loseHp(p.hp);
       p.dead = true; p.deadT = 0;
+      /* killed by an enemy with Apple Juice on you: 5 seconds to press B */
+      p.juiceT = p.byEnemy && juice > 0 ? 5 : 0;
+      p.byEnemy = false;
       pieces = [];
       breakApart(joints, p.vx, p.vy, ORANGE);
       cam.shake = 11;
@@ -1697,6 +1712,7 @@
       if (level + 1 < LEVELS.length) { enterLevel(level + 1); return; }
       state = 'won';
       saveLevel(0);
+      try { localStorage.setItem('stickman_won', '1'); } catch (e) {}
       winBox.classList.add('show');
       levelTag.classList.remove('show');
     }
@@ -1956,6 +1972,8 @@
 
     function hurtPlayer(dmg, dir) {
       if (p.dead || p.inv > 0 || godMode) return;   /* immune: no damage, no knockback */
+      if (essence === 'iron') dmg *= 0.9;
+      if (p.hp - dmg <= 0) p.byEnemy = true;   /* killed by an enemy: Apple Juice can bring you back */
       loseHp(dmg);
       p.inv = 0.6; p.stun = 0.22;
       p.vx = dir * 330; p.vy = -260; p.onGround = false;
@@ -2714,6 +2732,7 @@
           var n = 0;
           try { n = parseInt(localStorage.getItem('stickman_pearls') || '0', 10) || 0; localStorage.setItem('stickman_pearls', String(n + 1)); } catch (err) {}
           pearlCount = n + 1; pearlPop = 1;
+          shards++; saveShop();
           burst(pr.x, pr.y, 30, ['#ff8ad8', '#ffd6f2', '#ffffff'], 380);
           hint.innerHTML = 'You got an <b>Experience Pearl</b>!'; hint.classList.add('show'); hintT = 4;
         }
@@ -2743,10 +2762,94 @@
     function saveMoneyXp() {
       try { localStorage.setItem('stickman_money', String(money)); localStorage.setItem('stickman_xp', String(xp)); } catch (err) {}
     }
+    /* ---- the shop ---- */
+    var juice = 0, shards = -1, owned = {}, shop = null, shopOpen = false, shopSel = 0, shopMsg = '', shopMsgT = 0;
+    var essMenu = false, essSel = 0;
+    try {
+      juice = parseInt(localStorage.getItem('stickman_juice') || '0', 10) || 0;
+      var shS = localStorage.getItem('stickman_shards');
+      shards = shS === null ? -1 : (parseInt(shS, 10) || 0);
+      var ow = (localStorage.getItem('stickman_essences') || '').split(',');
+      for (var oi = 0; oi < ow.length; oi++) if (ow[oi]) owned[ow[oi]] = true;
+    } catch (err) {}
+    /* older saves: every pearl you already have counts as a shard */
+    if (shards < 0) shards = pearlCount;
+    var ESSENCES = {
+      iron: { name: 'Iron Essence', color: '#c3cede', desc: 'Take 10% less damage, but deal 10% less damage' },
+      energy: { name: 'Energy Essence', color: '#ffd23a', desc: 'Endurance bar 150%, but you move 15% slower' },
+      greed: { name: 'Greed Essence', color: '#4fe08f', desc: '30% more Gold from drops, but 30% less XP' }
+    };
+    var SHOP_ITEMS = [
+      { id: 'juice', name: 'Apple Juice', gold: 300, shards: 0, desc: 'Juice pressed from giant apples, revives you when you die to enemies' },
+      { id: 'gapple', name: 'Golden Apple', gold: 100, shards: 0, desc: 'Same as a regular golden apple - eaten right away' },
+      { id: 'giant', name: 'Giant Golden Apple', gold: 1000, shards: 0, desc: 'Full health plus 150 extra - eaten right away' },
+      { id: 'iron', name: 'Iron Essence', gold: 1000, shards: 1, desc: ESSENCES.iron.desc },
+      { id: 'energy', name: 'Energy Essence', gold: 1000, shards: 1, desc: ESSENCES.energy.desc },
+      { id: 'greed', name: 'Greed Essence', gold: 1000, shards: 1, desc: ESSENCES.greed.desc }
+    ];
+    function saveShop() {
+      try {
+        localStorage.setItem('stickman_juice', String(juice));
+        localStorage.setItem('stickman_shards', String(shards));
+        var ol = []; for (var k in owned) if (owned.hasOwnProperty(k)) ol.push(k);
+        localStorage.setItem('stickman_essences', ol.join(','));
+        localStorage.setItem('stickman_essence', essence);
+      } catch (err) {}
+      saveMoneyXp();
+    }
+    function ownedList() { var l = []; for (var k in ESSENCES) if (ESSENCES.hasOwnProperty(k) && owned[k]) l.push(k); return l; }
+    function shopFlash(m) { shopMsg = m; shopMsgT = 2; }
+    function buyItem(it) {
+      if (ESSENCES[it.id] && owned[it.id]) { shopFlash('You already have that'); return; }
+      if (!godMode && money < it.gold) { shopFlash('Not enough Gold'); return; }
+      if (shards < it.shards) { shopFlash('Not enough Experience Pearl Shards'); return; }
+      if (!godMode) money -= it.gold;
+      shards -= it.shards;
+      if (it.id === 'juice') { juice++; shopFlash('Bought Apple Juice'); }
+      else if (it.id === 'gapple') { eatGoldApple(); shopFlash('Ate a Golden Apple'); }
+      else if (it.id === 'giant') { eatGoldApple(GIANT_GOLD_HP); shopFlash('Ate a Giant Golden Apple'); }
+      else {
+        owned[it.id] = true;
+        saveShop();
+        /* the shopkeeper explains how Essences work */
+        shopOpen = false; keys = {};
+        var lines = ['Nice, an Essence!', 'Press O any time to put an Essence on.', 'Only one Essence can be on at a time.'];
+        if (ownedList().length > 1) lines.push('With more than one, press A or D (or the arrow keys) to pick between them.');
+        startTalk(lines);
+        return;
+      }
+      saveShop();
+    }
+    function openEssMenu() {
+      var l = ownedList();
+      if (!l.length) { hint.innerHTML = "You don't have any Essences"; hint.classList.add('show'); hintT = 2; return; }
+      essMenu = true; keys = {};
+      var opts = [''].concat(l);
+      essSel = Math.max(0, opts.indexOf(essence));
+      if (l.length === 1 && !essence) { essSel = 1; essence = l[0]; saveShop(); }
+    }
+    function essOptions() { return [''].concat(ownedList()); }
+    function updateShop(dt) {
+      if (shopMsgT > 0) shopMsgT -= dt;
+      if (!shop || p.dead || talk) return;
+      var near = Math.abs(p.x - shop.x) < 90 && Math.abs(p.y - shop.y) < 10 && p.onGround;
+      if (near && shop.armed) { shopOpen = true; shop.armed = false; shopSel = 0; keys = {}; p.vx = 0; }
+      if (!near) shop.armed = true;
+    }
+    function reviveJuice() {
+      juice--; saveShop();
+      p.dead = false; p.juiceT = 0; p.deadT = 0; pieces = [];
+      p.hp = MAX_HP; p.gold = 0;
+      hud.gainFrom = 0; hud.gainT = 1; hud.loseFrom = p.hp;
+      p.vx = 0; p.vy = 0; p.inv = 2; p.stun = 0; p.stam = maxStam();
+      burst(p.x, p.y - 50, 34, ['#ff4d4d', '#ffe0a0', '#ffffff'], 420);
+    }
+
     function killEnemy(e) {
       if (e.pearl) dropPearl(e.x, e.y - 80);
       if (!e.dead) {
         var rw = REWARD[e.kind] || [1, 10];
+        if (essence === 'greed') rw = [Math.floor(rw[0] * 0.7), Math.floor(rw[1] * 1.3)];
         xp += rw[0]; money += rw[1]; moneyPop = 1;
         saveMoneyXp();
       }
@@ -2891,6 +2994,7 @@
             /* hitting him while you're in the air coming down = critical hit */
             var crit = !p.onGround && p.vy > 0;
             var dmg = p.bigSword ? (crit ? BIG_CRIT : BIG_DMG) : (crit ? SWORD_DMG * 2 : SWORD_DMG);
+            if (essence === 'iron') dmg *= 0.9;
             var hx = enemy.x - p.face * 8, hy = clamp(p.y - 60, enemy.y - 90, enemy.y - 20);
             enemy.hp = Math.max(0, enemy.hp - dmg);
             enemy.flash = 0.12;
@@ -3034,6 +3138,8 @@
         if (hintT <= 0) hint.classList.remove('show');
       }
 
+      if (shopOpen || essMenu) { updateCamera(dt); return; }
+      updateShop(dt);
       updatePieces(dt);
 
       /* dead: the camera holds still until the pieces have landed and
@@ -3046,6 +3152,11 @@
         updateBall(dt);
         updateCombat(dt);
         updateDrops(dt);
+        if (p.juiceT > 0) {
+          p.juiceT -= dt;
+          if (p.juiceT <= 0) p.deadT = 2.5;   /* too late: back to the start */
+          return;
+        }
         if ((p.deadT > 0.6 && piecesSettled()) || p.deadT >= 2.5) respawn();
         return;
       }
@@ -3100,7 +3211,8 @@
         p.dashBuf = p.jumpBuf; p.jumpBuf = 0;
       }
 
-      if (p.stam < MAX_STAM) p.stam = Math.min(MAX_STAM, p.stam + STAM_REGEN * dt);
+      if (p.stam < maxStam()) p.stam = Math.min(maxStam(), p.stam + STAM_REGEN * dt);
+      if (p.stam > maxStam()) p.stam = maxStam();
       /* no dash unless you can afford it: trying anyway tints the screen edges yellow */
       if (p.dashBuf > 0 && p.cool <= 0 && p.canDash && p.stam < DASH_COST) {
         hud.tired = 1; p.dashBuf = 0;
@@ -3122,10 +3234,10 @@
           ghosts.push({ J: snapshotJoints(joints), life: 0.22, max: 0.22 });
           ghostT = 0.025;
         }
-        if (p.dashT <= 0) p.vx = p.face * RUN;
+        if (p.dashT <= 0) p.vx = p.face * runSpeed();
       } else {
         var crouching = p.onGround && held(DOWN);
-        var target = crouching ? 0 : dir * RUN;
+        var target = crouching ? 0 : dir * runSpeed();
         var acc = p.onGround ? (dir && !crouching ? ACC_G : FRIC) : (dir ? ACC_A : ACC_A * 0.35);
         p.vx = approach(p.vx, target, acc * dt);
 
@@ -3853,7 +3965,10 @@
         ctx.fillRect(0, 0, vw2, vh2);
       }
       if (talk) drawTalkBox();
-      if (state !== 'menu') { drawHpBar(HP_X, HP_Y, p.hp); drawStamBar(36, 48, p.stam); drawMoney(36, 72); drawPearlCount(36, 96); }
+      if (state !== 'menu') { drawHpBar(HP_X, HP_Y, p.hp); drawStamBar(36, 48, p.stam); drawMoney(36, 72); drawPearlCount(36, 96); drawJuiceCount(36, 120); }
+      if (state === 'play' && p.dead && p.juiceT > 0) drawRevive();
+      if (shopOpen) drawShopUI();
+      if (essMenu) drawEssMenu();
     }
 
     function drawApple() {
@@ -3977,15 +4092,15 @@
 
     /* endurance: plain yellow bar, no frame */
     function drawStamBar(x, y, v) {
-      var w = 170, h = 9;
+      var MS = maxStam(), w = 170 * MS / MAX_STAM, h = 9;
       ctx.save();
       ctx.fillStyle = 'rgba(10,14,39,0.85)';
       ctx.fillRect(x, y, w, h);
       ctx.fillStyle = '#ffd23a';
-      ctx.fillRect(x, y, w * clamp(v / MAX_STAM, 0, 1), h);
+      ctx.fillRect(x, y, w * clamp(v / MS, 0, 1), h);
       if (hud.stamFrom > v) {
         ctx.fillStyle = '#ffffff';
-        ctx.fillRect(x + w * clamp(v / MAX_STAM, 0, 1), y, w * clamp((hud.stamFrom - v) / MAX_STAM, 0, 1), h);
+        ctx.fillRect(x + w * clamp(v / MS, 0, 1), y, w * clamp((hud.stamFrom - v) / MS, 0, 1), h);
       }
       ctx.restore();
     }
@@ -4017,6 +4132,133 @@
       ctx.fillText(godMode ? '∞' : String(money), x + 22, y + 1);
       ctx.restore();
     }
+    /* an apple juice can: red, with a ring-pull and a little apple on it */
+    function drawJuiceCan(x, y, s) {
+      ctx.save();
+      ctx.translate(x, y); ctx.scale(s, s);
+      var g = ctx.createLinearGradient(-6, 0, 6, 0);
+      g.addColorStop(0, '#9e1515'); g.addColorStop(0.4, '#ff5a4a'); g.addColorStop(1, '#8a1010');
+      ctx.fillStyle = g;
+      ctx.fillRect(-6, -9, 12, 18);
+      ctx.fillStyle = '#c9d1dc';
+      ctx.fillRect(-6, -10, 12, 2.5); ctx.fillRect(-6, 8, 12, 2);
+      ctx.fillStyle = '#fff1d6';
+      ctx.beginPath(); ctx.arc(0, 0.5, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#3a7a3a'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(0, -2.5); ctx.lineTo(1, -4.5); ctx.stroke();
+      ctx.restore();
+    }
+    function drawJuiceCount(x, y) {
+      if (juice <= 0) return;
+      drawJuiceCan(x + 8, y, 1);
+      ctx.save();
+      ctx.fillStyle = '#ffc2b8'; ctx.font = 'bold 15px sans-serif'; ctx.textBaseline = 'middle';
+      ctx.fillText('× ' + juice, x + 22, y + 1);
+      ctx.restore();
+    }
+    function drawRevive() {
+      var W = canvas.width / dpr, H = canvas.height / dpr;
+      ctx.save();
+      ctx.fillStyle = 'rgba(8,12,32,0.85)'; ctx.strokeStyle = '#ff5a4a'; ctx.lineWidth = 3;
+      var bw = Math.min(560, W - 32), bx = (W - bw) / 2, by = H * 0.38;
+      ctx.fillRect(bx, by, bw, 110); ctx.strokeRect(bx, by, bw, 110);
+      drawJuiceCan(bx + 40, by + 55, 2.2);
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 22px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Press B to revive with Apple Juice', W / 2 + 20, by + 38);
+      ctx.fillStyle = '#ff8a7a'; ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(String(Math.ceil(p.juiceT)), W / 2 + 20, by + 80);
+      ctx.restore();
+    }
+
+    /* the stand: the green shopkeeper behind a counter with a "Shop" sign */
+    function drawShopStand() {
+      var x = shop.x, y = shop.y, nb = Math.sin(T * 2.2);
+      var pose = { lean: 0.03 + 0.01 * nb, tilt: 0, lt: 0.1, ls: 0, rt: -0.1, rs: 0, lu: 0.15, lf: 0.1, ru: -0.1, rf: -0.05 };
+      var face = p.x >= x ? 1 : -1;
+      drawFigure(computeJoints(x, y - 6, pose, face, 1), 1, '#4fe08f');
+      ctx.save();
+      /* posts and sign */
+      ctx.fillStyle = '#6b4a2a';
+      ctx.fillRect(x - 112, y - 190, 8, 190); ctx.fillRect(x + 104, y - 190, 8, 190);
+      ctx.fillStyle = '#8a5f34'; ctx.strokeStyle = '#3b2814'; ctx.lineWidth = 3;
+      ctx.fillRect(x - 80, y - 214, 160, 44); ctx.strokeRect(x - 80, y - 214, 160, 44);
+      ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('Shop', x, y - 191);
+      /* counter in front of him */
+      ctx.fillStyle = '#7a5530';
+      ctx.fillRect(x - 115, y - 62, 230, 62);
+      ctx.fillStyle = '#9c6f40';
+      ctx.fillRect(x - 122, y - 70, 244, 12);
+      ctx.strokeStyle = '#3b2814'; ctx.lineWidth = 2;
+      ctx.strokeRect(x - 115, y - 62, 230, 62); ctx.strokeRect(x - 122, y - 70, 244, 12);
+      ctx.beginPath();
+      for (var bi = 1; bi < 4; bi++) { ctx.moveTo(x - 115 + bi * 57.5, y - 58); ctx.lineTo(x - 115 + bi * 57.5, y); }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawShopUI() {
+      var W = canvas.width / dpr, H = canvas.height / dpr;
+      var bw = Math.min(640, W - 32), rowH = 40, bh = 150 + (SHOP_ITEMS.length + 1) * rowH, bx = (W - bw) / 2, by = Math.max(16, (H - bh) / 2);
+      ctx.save();
+      ctx.fillStyle = 'rgba(8,12,32,0.94)'; ctx.strokeStyle = '#4fe08f'; ctx.lineWidth = 3;
+      ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 28px sans-serif';
+      ctx.fillText('Shop', bx + 24, by + 32);
+      ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'right';
+      ctx.fillStyle = '#ffe28a'; ctx.fillText('Gold: ' + (godMode ? '∞' : money), bx + bw - 24, by + 24);
+      ctx.fillStyle = '#ffc2ec'; ctx.fillText('Pearl Shards: ' + shards, bx + bw - 24, by + 46);
+      for (var i = 0; i <= SHOP_ITEMS.length; i++) {
+        var ry = by + 70 + i * rowH, it = SHOP_ITEMS[i], sel = i === shopSel;
+        if (sel) { ctx.fillStyle = 'rgba(79,224,143,0.18)'; ctx.fillRect(bx + 12, ry, bw - 24, rowH - 4); }
+        ctx.textAlign = 'left'; ctx.font = (sel ? 'bold ' : '') + '18px sans-serif';
+        if (!it) { ctx.fillStyle = '#a0c4ff'; ctx.fillText('Leave', bx + 28, ry + rowH / 2 - 2); continue; }
+        var have = ESSENCES[it.id] && owned[it.id];
+        ctx.fillStyle = have ? '#7c8698' : '#ffffff';
+        ctx.fillText(it.name, bx + 28, ry + rowH / 2 - 2);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = have ? '#7c8698' : '#ffe28a';
+        ctx.fillText(have ? 'Owned' : it.gold + ' Gold' + (it.shards ? ' + ' + it.shards + ' Shard' : ''), bx + bw - 28, ry + rowH / 2 - 2);
+      }
+      var dy = by + 70 + (SHOP_ITEMS.length + 1) * rowH + 8;
+      ctx.textAlign = 'left'; ctx.font = '15px sans-serif'; ctx.fillStyle = '#cfe0ff';
+      var cur = SHOP_ITEMS[shopSel];
+      ctx.fillText(cur ? cur.desc : 'Walk away from the shop', bx + 24, dy + 6);
+      ctx.fillStyle = shopMsgT > 0 ? '#7bffb2' : '#7c8698'; ctx.font = (shopMsgT > 0 ? 'bold ' : '') + '14px sans-serif';
+      ctx.fillText(shopMsgT > 0 ? shopMsg : 'W / S to choose  -  Enter or I to buy  -  Esc to leave', bx + 24, dy + 34);
+      ctx.restore();
+    }
+
+    /* the Essence switcher (O): A / D to pick, O to close */
+    function drawEssMenu() {
+      var W = canvas.width / dpr, H = canvas.height / dpr, eo = essOptions();
+      var cw = 150, gap = 14, bw = Math.min(W - 32, eo.length * (cw + gap) + gap + 20), bh = 190, bx = (W - bw) / 2, by = H * 0.3;
+      ctx.save();
+      ctx.fillStyle = 'rgba(8,12,32,0.94)'; ctx.strokeStyle = '#a0c4ff'; ctx.lineWidth = 3;
+      ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('Essence', W / 2, by + 26);
+      var x0 = W / 2 - (eo.length * (cw + gap) - gap) / 2;
+      for (var i = 0; i < eo.length; i++) {
+        var E = ESSENCES[eo[i]], cx = x0 + i * (cw + gap), sel = i === essSel;
+        ctx.fillStyle = sel ? 'rgba(160,196,255,0.22)' : 'rgba(255,255,255,0.05)';
+        ctx.fillRect(cx, by + 50, cw, 70);
+        ctx.strokeStyle = sel ? (E ? E.color : '#a0c4ff') : '#39425a'; ctx.lineWidth = sel ? 3 : 1.5;
+        ctx.strokeRect(cx, by + 50, cw, 70);
+        if (E) { ctx.fillStyle = E.color; ctx.beginPath(); ctx.arc(cx + cw / 2, by + 72, 9, 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillStyle = sel ? '#ffffff' : '#a8b2c6'; ctx.font = (sel ? 'bold ' : '') + '14px sans-serif';
+        ctx.fillText(E ? E.name : 'None', cx + cw / 2, by + (E ? 102 : 85));
+      }
+      var cur = ESSENCES[eo[essSel]];
+      ctx.font = '14px sans-serif'; ctx.fillStyle = '#cfe0ff';
+      ctx.fillText(cur ? cur.desc : 'No Essence on', W / 2, by + 145);
+      ctx.fillStyle = '#7c8698'; ctx.font = '13px sans-serif';
+      ctx.fillText('A / D or arrows to switch  -  O to close', W / 2, by + 172);
+      ctx.restore();
+    }
+
     function drawPearlCount(x, y) {
       if (pearlCount <= 0) return;
       pearlPop = Math.max(0, pearlPop - 1 / 60 * 2);
@@ -4360,6 +4602,7 @@
         }
       }
       if (npc && npc.J) drawFigure(npc.J, 1, '#4fe08f');
+      if (shop) drawShopStand();
       if (injured) drawInjured();
       /* the raid: a "!" over every one of them while they stare at you */
       if (cutscene && cutscene.t > 0.25) {
@@ -4692,7 +4935,12 @@
       levelTag.classList.add('show');
       keys = {};
       p.gold = fromLevel === 0 ? 0 : loadGold();
-      if (fromLevel === 0) { xp = 0; saveMoneyXp(); }
+      /* a new game starts XP over - unless you just won (then it carries on) */
+      if (fromLevel === 0) {
+        var wonBefore = false;
+        try { wonBefore = localStorage.getItem('stickman_won') === '1'; localStorage.removeItem('stickman_won'); } catch (e) {}
+        if (!wonBefore) { xp = 0; saveMoneyXp(); }
+      }
       p.bigSword = false;
       if (fromLevel > 0) { try { p.bigSword = localStorage.getItem(BIG_KEY) === '1'; } catch (e) {} }
       p.hp = fromLevel === 0 ? MAX_HP : loadHp();
@@ -4716,6 +4964,31 @@
         return;
       }
       if (state === 'won') return;
+      if (shopOpen && !e.repeat) {
+        if (c === 'KeyW' || c === 'ArrowUp') shopSel = (shopSel + SHOP_ITEMS.length) % (SHOP_ITEMS.length + 1);
+        if (c === 'KeyS' || c === 'ArrowDown') shopSel = (shopSel + 1) % (SHOP_ITEMS.length + 1);
+        if (c === 'Enter' || c === 'KeyI' || c === 'Space') {
+          if (shopSel === SHOP_ITEMS.length) shopOpen = false; else buyItem(SHOP_ITEMS[shopSel]);
+        }
+        if (c === 'Escape') shopOpen = false;
+        if (c === 'KeyK' && adminMode) godMode = !godMode;
+        return;
+      }
+      if (shopOpen) return;
+      if (essMenu && !e.repeat) {
+        var eo = essOptions();
+        if (c === 'KeyA' || c === 'ArrowLeft') essSel = (essSel + eo.length - 1) % eo.length;
+        if (c === 'KeyD' || c === 'ArrowRight') essSel = (essSel + 1) % eo.length;
+        if (c === 'KeyA' || c === 'ArrowLeft' || c === 'KeyD' || c === 'ArrowRight') {
+          essence = eo[essSel]; saveShop();
+          if (p.stam > maxStam()) p.stam = maxStam();
+        }
+        if (c === 'KeyO' || c === 'Enter' || c === 'Escape' || c === 'Space') essMenu = false;
+        return;
+      }
+      if (essMenu) return;
+      if (c === 'KeyB' && !e.repeat && p.dead && p.juiceT > 0) { reviveJuice(); return; }
+      if (c === 'KeyO' && !e.repeat && !p.dead && !talk) { openEssMenu(); return; }
       if (talk) {
         if (!e.repeat && (c === 'Space' || c === 'KeyT')) advanceTalk();
         return;
