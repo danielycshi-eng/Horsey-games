@@ -9,7 +9,7 @@
   <style>
     body { overflow: hidden; margin: 0; background: #0a0e27; display: block; }
     canvas { display: block; position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
-    .back-link { z-index: 30; top: 92px; left: 24px; }
+    .back-link { z-index: 30; top: 116px; left: 24px; }
 
     #menu {
       position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 20;
@@ -67,6 +67,12 @@
       opacity: 0; transition: opacity 0.4s; pointer-events: none;
     }
     #lvl.show { opacity: 0.9; }
+    #xp {
+      position: fixed; top: 38px; right: 18px; z-index: 10;
+      color: #7bffb2; font-size: 0.9rem; letter-spacing: 0.1em;
+      opacity: 0; transition: opacity 0.4s; pointer-events: none;
+    }
+    #xp.show { opacity: 0.9; }
 
     #banner {
       position: fixed; top: 22%; left: 50%; transform: translate(-50%, -50%);
@@ -112,6 +118,7 @@
   </div>
 
   <div id="lvl"></div>
+  <div id="xp"></div>
   <div id="banner"></div>
 
   <div id="win">
@@ -132,7 +139,7 @@
     var playBtn = document.getElementById('play');
     var hint    = document.getElementById('hint');
     var banner  = document.getElementById('banner');
-    var levelTag = document.getElementById('lvl');
+    var levelTag = document.getElementById('lvl'), xpTag = document.getElementById('xp');
     var winBox  = document.getElementById('win');
     var againBtn = document.getElementById('again');
     var menuSub = document.getElementById('menu-sub');
@@ -635,7 +642,13 @@
         spikes: [[862, 640], [2081, 430], [4621, 560]],
         movers: [[2311, 3011, 420, 100, 3.2, 0.6], [4691, 5391, 550, 100, 3.2, 0.6]],
         plats: [[4421, 140, 120]],
-        ninjas: [[1592, 490], [2241, 430], [3221, 620], [5601, 620], [7381, 600], [4491, 120]] }
+        ninjas: [[1592, 490], [2241, 430], [3221, 620], [5601, 620], [7381, 600], [4491, 120]] },
+
+      /* level 49: another green guy, pointing you to his buddy's shop */
+      { w: 2600, goal: [2470, 620], npc: [1100, 620],
+        talk: ["Whoa! What're you doin' here?", "Well, yur her now, so...", "Hey, you hear about da boss base up ahead?",
+               "Good thing my ol' buddy's gotcha!", "His shop's right der, go on."],
+        cols: [[0, 2600, 620]] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -747,7 +760,7 @@
       bigTaken = false;
       npc = L.npc ? { x: L.npc[0], y: L.npc[1], face: -1, pose: null, J: null } : null;
       talk = null; talkDone = false; arrows = [];
-      if (npc) npc.lines = L.giftLines ? GIFT_LINES : TALK_LINES;
+      if (npc) npc.lines = L.talk || (L.giftLines ? GIFT_LINES : TALK_LINES);
       secretOpen = false; fortDeaths = 0; sniper = null; snipes = [];
       secretDoor = L.secret ? { x: L.secret[0] - 22, y: L.secret[1] - 84, w: 44, h: 84 } : null;
     }
@@ -1605,6 +1618,8 @@
       resetPlayer();
       /* dying puts your health back to what it was when the level began */
       p.hp = levelHp; p.gold = levelGold;
+      /* dying loses the XP you got in this level (gold stays) */
+      xp = levelXp; saveMoneyXp();
       hud.loseFrom = p.hp; hud.loseT = 0; hud.gainT = 0;
       hud.frameExtra = p.gold ? GOLD_PX * p.gold / GOLD_HP : 0; hud.breakT = 0; hud.shards = []; hud.regrow = p.gold ? 0 : 1;
       if (apple) apple.eaten = false;
@@ -1658,12 +1673,13 @@
       buildLevel(n);
       saveLevel(n);
       /* health doesn't refill between levels */
-      levelHp = p.hp; levelGold = p.gold || 0; levelBig = !!p.bigSword;
+      levelHp = p.hp; levelGold = p.gold || 0; levelBig = !!p.bigSword; levelXp = xp;
       saveHp(levelHp); saveGold(levelGold);
       try { localStorage.setItem(BIG_KEY, levelBig ? '1' : '0'); } catch (e) {}
       lines = []; ghosts = []; sparks = [];
       respawn();
       levelTag.textContent = 'Level ' + (n + 1) + ' / ' + LEVELS.length;
+      xpTag.textContent = 'XP ' + xp;
       if (LEVELS[n].crates && !LEVELS[n].balls) { hint.innerHTML = 'press <b>R</b> to put the boxes back'; hint.classList.add('show'); hintT = 5; }
       if (LEVELS[n].ball || LEVELS[n].balls) { hint.innerHTML = 'press <b>R</b> to put the ball' + (LEVELS[n].balls ? 's' : '') + ' back'; hint.classList.add('show'); hintT = 5; }
       banner.textContent = 'LEVEL ' + (n + 1);
@@ -1913,7 +1929,7 @@
         enemies.push(bo);
       }
       shocks = [];
-      arrows = []; stars = [];
+      arrows = []; stars = []; floaters = [];
       lurkT = 0; lurkOut = false; hud.purple = 0;
       for (i = 0; i < enemies.length; i++) animateEnemy(enemies[i], 0);
     }
@@ -2719,8 +2735,22 @@
       }
     }
 
+    /* what each kill is worth: [XP, Gold]. Red guys of every sort are 1 / 10. */
+    var REWARD = { archer: [3, 50], laser: [3, 40], boss: [10, 100], ninja: [30, 40] };
+    var money = 0, xp = 0, levelXp = 0, moneyPop = 0, floaters = [];
+    try { money = parseInt(localStorage.getItem('stickman_money') || '0', 10) || 0; } catch (err) {}
+    try { xp = parseInt(localStorage.getItem('stickman_xp') || '0', 10) || 0; } catch (err) {}
+    function saveMoneyXp() {
+      try { localStorage.setItem('stickman_money', String(money)); localStorage.setItem('stickman_xp', String(xp)); } catch (err) {}
+    }
     function killEnemy(e) {
       if (e.pearl) dropPearl(e.x, e.y - 80);
+      if (!e.dead) {
+        var rw = REWARD[e.kind] || [1, 10];
+        xp += rw[0]; money += rw[1]; moneyPop = 1;
+        saveMoneyXp();
+        floaters.push({ x: e.x, y: e.y - (e.kind === 'boss' ? 170 : 120), t: 0, text: '+' + rw[0] + ' XP  +' + rw[1] + ' Gold' });
+      }
       e.dead = true;
       breakApart(e.J, e.vx, e.vy, e.kind === 'boss' ? BOSS_COLOR : e.kind === 'ninja' ? NINJA_COLOR : RED, e.kind === 'boss' ? BOSS_S : 1);
       if (e.key) keyItem = { x: clamp(e.J.hip.x, e.home.x0 + 14, e.home.x1 - 14), y: e.J.hip.y, vx: -e.face * 80, vy: -420, home: e.home };
@@ -3766,6 +3796,11 @@
     }
 
     function render() {
+      /* XP sits under the level number */
+      var xt = 'XP ' + xp;
+      if (xpTag.textContent !== xt) xpTag.textContent = xt;
+      var xs = levelTag.classList.contains('show');
+      if (xpTag.classList.contains('show') !== xs) xpTag.classList.toggle('show', xs);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       drawBackground();
       var sx = (Math.random() - 0.5) * cam.shake, sy = (Math.random() - 0.5) * cam.shake;
@@ -3784,6 +3819,7 @@
       drawEnemy();
       drawArrows();
       drawStars();
+      drawFloaters();
       drawSniper();
       drawKey();
       drawApple();
@@ -3819,7 +3855,7 @@
         ctx.fillRect(0, 0, vw2, vh2);
       }
       if (talk) drawTalkBox();
-      if (state !== 'menu') { drawHpBar(HP_X, HP_Y, p.hp); drawStamBar(36, 48, p.stam); drawPearlCount(36, 72); }
+      if (state !== 'menu') { drawHpBar(HP_X, HP_Y, p.hp); drawStamBar(36, 48, p.stam); drawMoney(36, 72); drawPearlCount(36, 96); }
     }
 
     function drawApple() {
@@ -3957,6 +3993,39 @@
     }
 
     /* how many Experience Pearls you have: only shows once you've got one */
+    /* gold coins: always shown, above the pearls (K = infinite) */
+    function drawMoney(x, y) {
+      moneyPop = Math.max(0, moneyPop - 1 / 60 * 2);
+      var sc = 1 + moneyPop * 0.4;
+      ctx.save();
+      ctx.translate(x + 8, y); ctx.scale(sc, sc);
+      ctx.shadowColor = '#ffc93a'; ctx.shadowBlur = 10;
+      var g = ctx.createRadialGradient(-2.5, -2.5, 1, 0, 0, 8);
+      g.addColorStop(0, '#fff4b0'); g.addColorStop(0.45, '#ffc93a'); g.addColorStop(1, '#b07800');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0; ctx.strokeStyle = '#8a5d00'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+      ctx.save();
+      ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 15px sans-serif'; ctx.textBaseline = 'middle';
+      ctx.fillText(godMode ? '∞' : String(money), x + 22, y + 1);
+      ctx.restore();
+    }
+    function drawFloaters(dt) {
+      for (var i = floaters.length - 1; i >= 0; i--) {
+        var fl = floaters[i];
+        fl.t += 1 / 60;
+        if (fl.t > 1.4) { floaters.splice(i, 1); continue; }
+        ctx.save();
+        ctx.globalAlpha = clamp(1.4 - fl.t, 0, 1);
+        ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffe28a'; ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
+        ctx.fillText(fl.text, fl.x, fl.y - fl.t * 40);
+        ctx.restore();
+      }
+    }
+
     function drawPearlCount(x, y) {
       if (pearlCount <= 0) return;
       pearlPop = Math.max(0, pearlPop - 1 / 60 * 2);
@@ -4632,6 +4701,7 @@
       levelTag.classList.add('show');
       keys = {};
       p.gold = fromLevel === 0 ? 0 : loadGold();
+      if (fromLevel === 0) { xp = 0; saveMoneyXp(); }
       p.bigSword = false;
       if (fromLevel > 0) { try { p.bigSword = localStorage.getItem(BIG_KEY) === '1'; } catch (e) {} }
       p.hp = fromLevel === 0 ? MAX_HP : loadHp();
