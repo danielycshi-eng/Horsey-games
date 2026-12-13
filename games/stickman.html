@@ -658,7 +658,18 @@
       /* level 50: the shop. Walk up to the stand to buy things with Gold and
          Experience Pearl Shards. */
       { w: 2600, goal: [2470, 620], shop: [1300, 620],
-        cols: [[0, 2600, 620]] }
+        cols: [[0, 2600, 620]] },
+
+      /* level 51: red guys drop out of a pipe up in the ceiling, one a second,
+         forever (10 are already here). Get to the end. 5-counters lift you
+         into spikes. The big 15-counter (you + 14 of them) lifts you to a
+         lever that shuts the pipe; kill the rest for an Experience Pearl. */
+      { w: 6400, goal: [6270, 620], pipe: [700, -200],
+        cols: [[0, 1400, 620], [1620, 900, 620], [2740, 500, 620], [3940, 700, 620], [4860, 600, 620], [5680, 720, 620]],
+        counters: [[1400, 220, 620, 280, 5], [2520, 220, 620, 280, 5], [3240, 700, 620, 280, 15], [4640, 220, 620, 280, 5], [5460, 220, 620, 280, 5]],
+        slabs: [[1380, 260, 190], [2500, 260, 190], [4620, 260, 190], [5440, 260, 190]],
+        lever: [3590, 210], counterRide: true,
+        blades: [1000, 1900, 2200, 2900, 3450, 3750, 4200, 4450, 5100, 5950] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -1015,7 +1026,8 @@
       if (p.onGround) p.airJumps = 1;
     }
 
-    function touchingSpike() {
+    function touchingSpike() { return touchingSpikeAt(p.x, p.y, true); }
+    function touchingSpikeAt(px, py, you) {
       for (var i = 0; i < spikes.length; i++) {
         var k = spikes[i];
         /* a slim box up the middle of the tooth, so brushing the slope's
@@ -1027,8 +1039,9 @@
           : k.down
           ? { x: k.x - k.w * 0.28, y: k.y, w: k.w * 0.56, h: k.h * 0.8 }
           : { x: k.x - k.w * 0.28, y: k.y - k.h * 0.8, w: k.w * 0.56, h: k.h * 0.8 };
-        if (overlaps(p.x, p.y, hb)) return true;
+        if (overlaps(px, py, hb)) return true;
       }
+      if (!you) return false;
       for (i = 0; i < drops.length; i++)
         if (drops[i].st !== 'gone' && overlaps(p.x, p.y, dropBox(drops[i]))) return true;
       return false;
@@ -1244,9 +1257,14 @@
       for (i = 0; i < balls.length; i++) if (balls[i].on === s) n--;
       for (i = 0; i < crates.length; i++) if (crates[i].on === s) n--;
       for (i = 0; i < drops.length; i++) if (drops[i].st === 'stuck' && drops[i].on === s) n--;
+      for (i = 0; i < enemies.length; i++) if (enemyOn(enemies[i], s)) n--;
       return Math.max(0, n);
     }
 
+    /* a red guy (or any enemy) standing on a counter counts too */
+    function enemyOn(e, s) {
+      return !e.dead && !e.rail && e.onGround && Math.abs(e.y - s.y) < 3 && e.x > s.x - 4 && e.x < s.x + s.w + 4;
+    }
     /* at 0 it rises to the top; otherwise it sinks back. Whatever's on it rides along. */
     function updateCounters(dt) {
       for (var i = 0; i < counters.length; i++) {
@@ -1290,6 +1308,13 @@
           crates[cj].y += dy;
         }
         for (var j = 0; j < drops.length; j++) if (drops[j].on === c) drops[j].y += dy;
+        for (var ej = 0; ej < enemies.length; ej++) {
+          var er = enemies[ej];
+          if (!enemyOn(er, c)) continue;
+          er.y += dy;
+          /* carried up into the spikes */
+          if (touchingSpikeAt(er.x, er.y, false)) { animateEnemy(er, 0); killEnemy(er); }
+        }
         c.y = ny;
       }
     }
@@ -1742,7 +1767,7 @@
     var cage = null, bigTaken = false, arrows = [], ARROW_DMG = 10, ARCHER_HP = 150;
     /* ninja stars: thrown at you, then fly back to him - they hurt both ways */
     var stars = [], STAR_DMG = 10, STAR_SPEED = 700, STAR_OUT = 0.25, NINJA_COLOR = '#9aa6bf';
-    var npc = null, talk = null, talkDone = false, lurkT = 0, lurkOut = false;
+    var npc = null, talk = null, talkDone = false, lurkT = 0, lurkOut = false, pipeT = 0, pipeOff = false, lever = null;
     /* fortress: after 2 deaths the green stickman turns up and a secret
        exit opens at the far end. Kill everyone and the sniper comes out. */
     var fortDeaths = 0, secretOpen = false, secretDoor = null, sniper = null, snipes = [];
@@ -1946,7 +1971,8 @@
       }
       shocks = [];
       arrows = []; stars = [];
-      lurkT = 0; lurkOut = false; hud.purple = 0;
+      lurkT = 0; lurkOut = false; hud.purple = 0; pipeT = 0; pipeOff = false;
+      lever = L.lever ? { x: L.lever[0], y: L.lever[1], pulled: false, paid: false } : null;
       for (i = 0; i < enemies.length; i++) animateEnemy(enemies[i], 0);
     }
 
@@ -3046,6 +3072,36 @@
           burst(cage.x, cage.y - 80, 28, ['#9fe8ff', '#ffffff', '#ffd166'], 420);
           cam.shake = Math.max(cam.shake, 6);
         }
+      }
+
+      /* the pipe up in the ceiling: a red guy drops out every second until the lever's pulled */
+      var PL0 = LEVELS[level];
+      if (PL0.pipe && !pipeOff && !p.dead) {
+        pipeT += dt;
+        var aliveN = 0;
+        for (i = 0; i < enemies.length; i++) if (!enemies[i].dead) aliveN++;
+        if (pipeT >= 1) {
+          pipeT -= 1;
+          if (aliveN < 30) {
+            var pg = makeEnemy(PL0.pipe[0], 620, true, false, 'blade');
+            pg.y = -260; pg.vy = 300; pg.onGround = false; pg.mode = 'fight'; pg.cool = 0.6;
+            pg.face = p.x >= PL0.pipe[0] ? 1 : -1;
+            animateEnemy(pg, 0);
+            enemies.push(pg);
+          }
+        }
+      }
+      if (lever && !lever.pulled && !p.dead &&
+          boxesTouch(bodyBox(p.x, p.y), { x: lever.x - 22, y: lever.y - 90, w: 44, h: 90 })) {
+        lever.pulled = true; pipeOff = true;
+        burst(lever.x, lever.y - 45, 20, ['#ffd23a', '#ffffff'], 300);
+        cam.shake = Math.max(cam.shake, 6);
+        hint.innerHTML = 'The pipe stopped! Finish them off.'; hint.classList.add('show'); hintT = 3;
+      }
+      if (lever && lever.pulled && !lever.paid && !p.dead) {
+        var left2 = 0;
+        for (i = 0; i < enemies.length; i++) if (!enemies[i].dead) left2++;
+        if (!left2) { lever.paid = true; dropPearl(p.x, p.y - 120); }
       }
 
       /* the secret purple guy: everyone down, then 10 seconds of waiting */
@@ -4177,6 +4233,24 @@
       ctx.restore();
     }
 
+    /* the lever: hangs on a chain from above; flips when you grab it */
+    function drawLever() {
+      var x = lever.x, y = lever.y;
+      ctx.save();
+      ctx.strokeStyle = '#7c8698'; ctx.lineWidth = 3;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath(); ctx.moveTo(x, cam.y - 20); ctx.lineTo(x, y - 30); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#3a4256'; ctx.strokeStyle = '#a0aec4'; ctx.lineWidth = 2;
+      ctx.fillRect(x - 24, y - 34, 48, 22); ctx.strokeRect(x - 24, y - 34, 48, 22);
+      var a = lever.pulled ? 0.7 : -0.7;
+      ctx.strokeStyle = '#c9d1dc'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + Math.sin(a) * 44, y - 14 + Math.cos(a) * 44); ctx.stroke();
+      ctx.fillStyle = lever.pulled ? '#4fe08f' : '#ff3b3b';
+      ctx.beginPath(); ctx.arc(x + Math.sin(a) * 44, y - 14 + Math.cos(a) * 44, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
     /* the stand: the green shopkeeper behind a counter with a "Shop" sign */
     function drawShopStand() {
       var x = shop.x, y = shop.y, nb = Math.sin(T * 2.2);
@@ -4644,6 +4718,7 @@
       }
       if (npc && npc.J) drawFigure(npc.J, 1, '#4fe08f');
       if (shop) drawShopStand();
+      if (lever) drawLever();
       if (injured) drawInjured();
       /* the raid: a "!" over every one of them while they stare at you */
       if (cutscene && cutscene.t > 0.25) {
