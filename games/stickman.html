@@ -1929,7 +1929,7 @@
         enemies.push(bo);
       }
       shocks = [];
-      arrows = []; stars = []; floaters = [];
+      arrows = []; stars = [];
       lurkT = 0; lurkOut = false; hud.purple = 0;
       for (i = 0; i < enemies.length; i++) animateEnemy(enemies[i], 0);
     }
@@ -2737,7 +2737,7 @@
 
     /* what each kill is worth: [XP, Gold]. Red guys of every sort are 1 / 10. */
     var REWARD = { archer: [3, 50], laser: [3, 40], boss: [10, 100], ninja: [30, 40] };
-    var money = 0, xp = 0, levelXp = 0, moneyPop = 0, floaters = [];
+    var money = 0, xp = 0, levelXp = 0, moneyPop = 0;
     try { money = parseInt(localStorage.getItem('stickman_money') || '0', 10) || 0; } catch (err) {}
     try { xp = parseInt(localStorage.getItem('stickman_xp') || '0', 10) || 0; } catch (err) {}
     function saveMoneyXp() {
@@ -2749,7 +2749,6 @@
         var rw = REWARD[e.kind] || [1, 10];
         xp += rw[0]; money += rw[1]; moneyPop = 1;
         saveMoneyXp();
-        floaters.push({ x: e.x, y: e.y - (e.kind === 'boss' ? 170 : 120), t: 0, text: '+' + rw[0] + ' XP  +' + rw[1] + ' Gold' });
       }
       e.dead = true;
       breakApart(e.J, e.vx, e.vy, e.kind === 'boss' ? BOSS_COLOR : e.kind === 'ninja' ? NINJA_COLOR : RED, e.kind === 'boss' ? BOSS_S : 1);
@@ -3819,7 +3818,6 @@
       drawEnemy();
       drawArrows();
       drawStars();
-      drawFloaters();
       drawSniper();
       drawKey();
       drawApple();
@@ -3999,33 +3997,26 @@
       var sc = 1 + moneyPop * 0.4;
       ctx.save();
       ctx.translate(x + 8, y); ctx.scale(sc, sc);
-      ctx.shadowColor = '#ffc93a'; ctx.shadowBlur = 10;
-      var g = ctx.createRadialGradient(-2.5, -2.5, 1, 0, 0, 8);
-      g.addColorStop(0, '#fff4b0'); g.addColorStop(0.45, '#ffc93a'); g.addColorStop(1, '#b07800');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
-      ctx.shadowBlur = 0; ctx.strokeStyle = '#8a5d00'; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.stroke();
+      /* a rough gold lump: lumpy outline, no glow */
+      var g = ctx.createLinearGradient(-6, -7, 6, 7);
+      g.addColorStop(0, '#ffe78a'); g.addColorStop(0.5, '#e0a91e'); g.addColorStop(1, '#8a5d00');
+      ctx.fillStyle = g; ctx.strokeStyle = '#6b4700'; ctx.lineWidth = 1.2; ctx.lineJoin = 'round';
+      var RR = [9, 7, 8.5, 6.5, 9.5, 7.5, 8, 6, 8.8, 7.2];
+      ctx.beginPath();
+      for (var gi = 0; gi < RR.length; gi++) {
+        var ga = gi / RR.length * Math.PI * 2;
+        if (gi === 0) ctx.moveTo(Math.cos(ga) * RR[gi], Math.sin(ga) * RR[gi] * 0.85);
+        else ctx.lineTo(Math.cos(ga) * RR[gi], Math.sin(ga) * RR[gi] * 0.85);
+      }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,248,200,0.8)';
+      ctx.beginPath(); ctx.moveTo(-4, -3); ctx.lineTo(-1, -5); ctx.lineTo(0, -3); ctx.closePath(); ctx.fill();
       ctx.restore();
       ctx.save();
       ctx.fillStyle = '#ffe28a'; ctx.font = 'bold 15px sans-serif'; ctx.textBaseline = 'middle';
       ctx.fillText(godMode ? '∞' : String(money), x + 22, y + 1);
       ctx.restore();
     }
-    function drawFloaters(dt) {
-      for (var i = floaters.length - 1; i >= 0; i--) {
-        var fl = floaters[i];
-        fl.t += 1 / 60;
-        if (fl.t > 1.4) { floaters.splice(i, 1); continue; }
-        ctx.save();
-        ctx.globalAlpha = clamp(1.4 - fl.t, 0, 1);
-        ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillStyle = '#ffe28a'; ctx.shadowColor = '#000'; ctx.shadowBlur = 4;
-        ctx.fillText(fl.text, fl.x, fl.y - fl.t * 40);
-        ctx.restore();
-      }
-    }
-
     function drawPearlCount(x, y) {
       if (pearlCount <= 0) return;
       pearlPop = Math.max(0, pearlPop - 1 / 60 * 2);
