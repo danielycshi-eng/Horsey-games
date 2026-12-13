@@ -664,11 +664,11 @@
          forever (10 are already here). Get to the end. 5-counters lift you
          into spikes. The big 15-counter (you + 14 of them) lifts you to a
          lever that shuts the pipe; kill the rest for an Experience Pearl. */
-      { w: 6400, goal: [6270, 620], pipe: [700, -200],
+      { w: 6400, goal: [6270, 620], pipe: [700, 110],
         cols: [[0, 1400, 620], [1620, 900, 620], [2740, 500, 620], [3940, 700, 620], [4860, 600, 620], [5680, 720, 620]],
-        counters: [[1400, 220, 620, 280, 5], [2520, 220, 620, 280, 5], [3240, 700, 620, 280, 15], [4640, 220, 620, 280, 5], [5460, 220, 620, 280, 5]],
-        slabs: [[1380, 260, 190], [2500, 260, 190], [4620, 260, 190], [5440, 260, 190]],
-        lever: [3590, 210], counterRide: true,
+        counters: [[1400, 220, 620, 380, 5], [2520, 220, 620, 380, 5], [3240, 700, 620, 280, 15], [4640, 220, 620, 380, 5], [5460, 220, 620, 380, 5]],
+        slabs: [[1380, 260, 300], [2500, 260, 300], [4620, 260, 300], [5440, 260, 300]],
+        lever: [3590, 210], counterHold: true,
         blades: [1000, 1900, 2200, 2900, 3450, 3750, 4200, 4450, 5100, 5950] }
     ];
 
@@ -1276,6 +1276,8 @@
           if (!youOn(c)) c.left = Math.max(1, c.left);
           else if (c.y === c.y1) c.left = 0;
         }
+        /* any 5 (or 15) things on it lift it - and once it's up with you on it, it stays up */
+        if (LEVELS[level].counterHold && youOn(c) && c.y === c.y1) c.left = 0;
         if (c.left === 0 && was > 0) burst(c.x + c.w / 2, c.y + 15, 14, ['#7bffb2', '#ffffff'], 240);
         /* some levels: it only moves while you're on it (balls can't ride off alone) */
         /* ...and once it's at the top it stays there while you're on it, even
@@ -3084,7 +3086,7 @@
           pipeT -= 1;
           if (aliveN < 30) {
             var pg = makeEnemy(PL0.pipe[0], 620, true, false, 'blade');
-            pg.y = -260; pg.vy = 300; pg.onGround = false; pg.mode = 'fight'; pg.cool = 0.6;
+            pg.y = PL0.pipe[1] + PH; pg.vy = 120; pg.onGround = false; pg.mode = 'fight'; pg.cool = 0.6;
             pg.face = p.x >= PL0.pipe[0] ? 1 : -1;
             animateEnemy(pg, 0);
             enemies.push(pg);
@@ -4233,6 +4235,23 @@
       ctx.restore();
     }
 
+    /* the pipe the red guys drop out of, coming down from above */
+    function drawPipe(P) {
+      var x = P[0], y = P[1], top = cam.y - 40;
+      ctx.save();
+      var g = ctx.createLinearGradient(x - 45, 0, x + 45, 0);
+      g.addColorStop(0, '#3c4558'); g.addColorStop(0.45, '#8a96ad'); g.addColorStop(1, '#2c3344');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - 40, top, 80, y - 22 - top);
+      ctx.fillRect(x - 50, y - 26, 100, 26);
+      ctx.strokeStyle = '#1c2130'; ctx.lineWidth = 2.5;
+      ctx.strokeRect(x - 40, top, 80, y - 22 - top);
+      ctx.strokeRect(x - 50, y - 26, 100, 26);
+      ctx.fillStyle = '#05070f';
+      ctx.beginPath(); ctx.ellipse(x, y, 42, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
     /* the lever: hangs on a chain from above; flips when you grab it */
     function drawLever() {
       var x = lever.x, y = lever.y;
@@ -4719,6 +4738,7 @@
       if (npc && npc.J) drawFigure(npc.J, 1, '#4fe08f');
       if (shop) drawShopStand();
       if (lever) drawLever();
+      if (LEVELS[level].pipe) drawPipe(LEVELS[level].pipe);
       if (injured) drawInjured();
       /* the raid: a "!" over every one of them while they stare at you */
       if (cutscene && cutscene.t > 0.25) {
