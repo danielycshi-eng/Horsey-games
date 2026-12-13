@@ -2722,7 +2722,7 @@
     function killEnemy(e) {
       if (e.pearl) dropPearl(e.x, e.y - 80);
       e.dead = true;
-      breakApart(e.J, e.vx, e.vy, e.kind === 'boss' ? BOSS_COLOR : RED, e.kind === 'boss' ? BOSS_S : 1);
+      breakApart(e.J, e.vx, e.vy, e.kind === 'boss' ? BOSS_COLOR : e.kind === 'ninja' ? NINJA_COLOR : RED, e.kind === 'boss' ? BOSS_S : 1);
       if (e.key) keyItem = { x: clamp(e.J.hip.x, e.home.x0 + 14, e.home.x1 - 14), y: e.J.hip.y, vx: -e.face * 80, vy: -420, home: e.home };
       cam.shake = 10;
       /* the tower crew: when the last one goes down, the key drops by the door */
