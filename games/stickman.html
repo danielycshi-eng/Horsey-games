@@ -2829,8 +2829,8 @@
       if (id === 'energy') return 'Endurance bar ' + P + ' bigger, but you move ' + P + ' slower';
       return P + ' more Gold from drops, but ' + P + ' less XP';
     }
-    /* Energy tops out at 90% - at 100% you couldn't move at all */
-    function pctOf(id, lv) { return id === 'energy' && lv >= 6 ? 90 : ESS_PCT[lv]; }
+    /* the last level: Energy 90% (at 100% you couldn't move), Iron 60% (at 100% you couldn't hurt anything) */
+    function pctOf(id, lv) { return lv >= 6 && id === 'energy' ? 90 : lv >= 6 && id === 'iron' ? 60 : ESS_PCT[lv]; }
     function essPct(id) { return essence === id && owned[id] ? pctOf(id, owned[id]) / 100 : 0; }
     function essUpgrades(id) { return Math.max(0, (owned[id] || 0) - 1); }
     var SHOP_ITEMS = [
