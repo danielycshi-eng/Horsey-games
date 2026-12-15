@@ -2860,8 +2860,13 @@
       unlockAnim = { id: id, t: 0, frags: fr, sparks: sp };
       shopOpen = false; keys = {};
     }
+    var UNLOCK_T = 6.5;
     function finishUnlock() {
       unlockAnim = null;
+      /* the shopkeeper only explains the first time */
+      var told = false;
+      try { told = localStorage.getItem('stickman_ess_told') === '1'; localStorage.setItem('stickman_ess_told', '1'); } catch (err) {}
+      if (told) { shopOpen = true; keys = {}; return; }
       var lines = ['Nice, an Essence!', 'Press O any time to put an Essence on.', 'Only one Essence can be on at a time.',
                    'Come back with Gold to upgrade it.'];
       if (ownedList().length > 1) lines.splice(3, 0, 'With more than one, press A or D (or the arrow keys) to pick between them.');
@@ -3273,7 +3278,7 @@
         if (hintT <= 0) hint.classList.remove('show');
       }
 
-      if (unlockAnim) { unlockAnim.t += dt; if (unlockAnim.t >= 3.6) finishUnlock(); return; }
+      if (unlockAnim) { unlockAnim.t += dt; if (unlockAnim.t >= UNLOCK_T) finishUnlock(); return; }
       if (shopOpen || essMenu) { updateCamera(dt); return; }
       updateShop(dt);
       updatePieces(dt);
@@ -4489,7 +4494,9 @@
     function drawUnlock() {
       var W = canvas.width / dpr, H = canvas.height / dpr, A = unlockAnim, E = ESSENCES[A.id], t = A.t;
       var cx = W / 2, cy = H * 0.45, hex = E.color, BT = 1.4;
+      var fade = Math.min(1, Math.max(0, (UNLOCK_T - t) / 0.7));
       ctx.save();
+      ctx.globalAlpha = fade;
       ctx.fillStyle = 'rgba(0,0,0,0.78)'; ctx.fillRect(0, 0, W, H);
       if (t < BT) {
         var k = t / BT, sh = k * k * 9;
@@ -4514,12 +4521,18 @@
         ctx.restore();
         /* the essence itself: a burning core of colour */
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
-        var core = 60 + 10 * Math.sin(T * 5);
+        var core = (60 + 10 * Math.sin(T * 5)) * (1 + 0.15 * Math.sin(b * 2.2));
         var cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, core * 1.8);
         cg.addColorStop(0, 'rgba(255,255,255,0.95)'); cg.addColorStop(0.3, rgba(hex, 0.85)); cg.addColorStop(1, rgba(hex, 0));
         ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, core * 1.8, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
-        drawFlame(cx, cy + 50, 120, 190, hex, Math.min(1, b * 2) * 0.9, 0);
+        /* it keeps burning - a steady, warm glow */
+        var glowR = 220 + 20 * Math.sin(T * 2.4);
+        var wg = ctx.createRadialGradient(cx, cy, 20, cx, cy, glowR);
+        wg.addColorStop(0, rgba(hex, 0.32 * fade)); wg.addColorStop(1, rgba(hex, 0));
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = wg;
+        ctx.beginPath(); ctx.arc(cx, cy, glowR, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        drawFlame(cx, cy + 50, 120, 190, hex, Math.min(1, b * 2) * 0.9 * fade, 0);
         /* sparks */
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
         for (i = 0; i < A.sparks.length; i++) {
@@ -4534,7 +4547,7 @@
           ctx.save();
           ctx.translate(cx + Math.cos(F.a) * fd, cy + Math.sin(F.a) * fd + 420 * b * b);
           ctx.rotate(F.rot + F.vr * b);
-          ctx.globalAlpha = Math.max(0, 1 - b * 0.7);
+          ctx.globalAlpha = Math.max(0, 1 - b * 0.7) * fade;
           ctx.fillStyle = '#6d727c'; ctx.strokeStyle = '#25272d'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.moveTo(-F.sz, -F.sz * 0.4); ctx.lineTo(0, -F.sz * 0.8); ctx.lineTo(F.sz * 0.9, 0); ctx.lineTo(F.sz * 0.2, F.sz * 0.7); ctx.lineTo(-F.sz * 0.7, F.sz * 0.5); ctx.closePath();
           ctx.fill(); ctx.stroke();
@@ -4544,7 +4557,7 @@
         if (b < 0.35) { ctx.fillStyle = 'rgba(255,255,255,' + (0.85 * (1 - b / 0.35)) + ')'; ctx.fillRect(0, 0, W, H); }
         /* name */
         if (b > 0.4) {
-          ctx.globalAlpha = Math.min(1, (b - 0.4) * 2.5);
+          ctx.globalAlpha = Math.min(1, (b - 0.4) * 2.5) * fade;
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = lighten(hex, 0.3); ctx.font = 'bold 40px sans-serif';
           ctx.shadowColor = hex; ctx.shadowBlur = 18;
@@ -5346,7 +5359,7 @@
         return;
       }
       if (state === 'won') return;
-      if (unlockAnim) { if (!e.repeat && unlockAnim.t > 2 && (c === 'Enter' || c === 'Space' || c === 'KeyI')) unlockAnim.t = 3.6; return; }
+      if (unlockAnim) { if (!e.repeat && unlockAnim.t > 3 && (c === 'Enter' || c === 'Space' || c === 'KeyI')) unlockAnim.t = UNLOCK_T; return; }
       if (shopOpen && !e.repeat) {
         if (c === 'KeyA' || c === 'ArrowLeft') shopSel = (shopSel + SHOP_ITEMS.length - 1) % SHOP_ITEMS.length;
         if (c === 'KeyD' || c === 'ArrowRight') shopSel = (shopSel + 1) % SHOP_ITEMS.length;
