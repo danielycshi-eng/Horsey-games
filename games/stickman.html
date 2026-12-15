@@ -4087,12 +4087,7 @@
           ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = ag;
           ctx.beginPath(); ctx.arc(gx, gy, 48, 0, Math.PI * 2); ctx.fill(); ctx.restore();
         }
-        if (eu >= 5) {
-          /* small flames licking off the head, shoulders, arms and body */
-          var FJ = [[joints.head, 24, 38], [joints.sh, 20, 30], [joints.le, 14, 22], [joints.re, 14, 22],
-                    [joints.lh, 12, 20], [joints.rh, 12, 20], [{ x: (joints.sh.x + joints.hip.x) / 2, y: (joints.sh.y + joints.hip.y) / 2 }, 18, 26]];
-          for (var fj = 0; fj < FJ.length; fj++) drawFlame(FJ[fj][0].x, FJ[fj][0].y + 6, FJ[fj][1], FJ[fj][2], ehex, 0.5, fj * 1.3);
-        }
+        if (eu >= 5) drawBodyFire(joints, ehex);
         drawFigure(joints, blink ? 0.35 : 1);
         if (p.hasSword) drawHeldSword();
       }
@@ -4444,6 +4439,42 @@
           ctx.quadraticCurveTo(bx, baseY + r * 0.7, bx - r, baseY);
           ctx.fill();
         }
+      }
+      ctx.restore();
+    }
+    /* one fire burning on the body itself: tongues rise off every point along
+       the arms and torso (as if they were surfaces on fire) and off the top
+       of the head, all drawn together as one flame */
+    function drawBodyFire(J, hex) {
+      var pts = [], segs = [[J.neck, J.hip], [J.sh, J.le], [J.le, J.lh], [J.sh, J.re], [J.re, J.rh]], i, k;
+      for (i = 0; i < segs.length; i++) {
+        var A = segs[i][0], B = segs[i][1], dx = B.x - A.x, dy = B.y - A.y, len = Math.sqrt(dx * dx + dy * dy), n = Math.max(1, Math.round(len / 8));
+        for (k = 0; k <= n; k++) pts.push({ x: A.x + dx * k / n, y: A.y + dy * k / n, r: 6, h: 20 + (i === 0 ? 4 : 0) });
+      }
+      /* the head burns from the top of the head, taller in the middle */
+      for (k = 0; k < 7; k++) {
+        var an = -Math.PI * (0.15 + 0.7 * k / 6);
+        var mid = 1 - Math.abs(k - 3) / 3;
+        pts.push({ x: J.head.x + Math.cos(an) * 10, y: J.head.y + Math.sin(an) * 10, r: 6, h: 22 + 26 * mid });
+      }
+      var passes = [[1, 1, 0.38], [0.65, 0.75, 0.45], [0.38, 0.5, 0.45]];
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (var L = 0; L < 3; L++) {
+        var kw = passes[L][0], kh = passes[L][1], a = passes[L][2];
+        ctx.fillStyle = L === 2 ? 'rgba(255,255,245,' + a + ')' : L === 1 ? rgba(lightHex(hex, 0.5), a) : rgba(hex, a);
+        ctx.beginPath();
+        for (i = 0; i < pts.length; i++) {
+          var P = pts[i];
+          var lick = 0.7 + 0.3 * Math.sin(T * 8.7 + i * 1.37) + 0.1 * Math.sin(T * 17 + i * 2.9);
+          var th = P.h * kh * lick, r = P.r * kw;
+          var sway = Math.sin(T * 5.3 + i * 0.9) * r * 0.9, wig = Math.sin(T * 12 + i * 2.1) * r * 0.4;
+          ctx.moveTo(P.x - r, P.y);
+          ctx.bezierCurveTo(P.x - r, P.y - th * 0.4, P.x - r * 0.4 + wig, P.y - th * 0.75, P.x + sway, P.y - th);
+          ctx.bezierCurveTo(P.x + r * 0.4 + wig, P.y - th * 0.75, P.x + r, P.y - th * 0.4, P.x + r, P.y);
+          ctx.quadraticCurveTo(P.x, P.y + r * 0.8, P.x - r, P.y);
+        }
+        ctx.fill();
       }
       ctx.restore();
     }
