@@ -2824,12 +2824,14 @@
       greed: { name: 'Greed Essence', color: '#4fe08f' }
     };
     function essDesc(id, lv) {
-      var P = ESS_PCT[Math.max(1, lv)] + '%';
+      var P = pctOf(id, Math.max(1, lv)) + '%';
       if (id === 'iron') return 'Take ' + P + ' less damage, but deal ' + P + ' less damage';
       if (id === 'energy') return 'Endurance bar ' + P + ' bigger, but you move ' + P + ' slower';
       return P + ' more Gold from drops, but ' + P + ' less XP';
     }
-    function essPct(id) { return essence === id && owned[id] ? ESS_PCT[owned[id]] / 100 : 0; }
+    /* Energy tops out at 90% - at 100% you couldn't move at all */
+    function pctOf(id, lv) { return id === 'energy' && lv >= 6 ? 90 : ESS_PCT[lv]; }
+    function essPct(id) { return essence === id && owned[id] ? pctOf(id, owned[id]) / 100 : 0; }
     function essUpgrades(id) { return Math.max(0, (owned[id] || 0) - 1); }
     var SHOP_ITEMS = [
       { id: 'juice', name: 'Apple Juice', gold: 500, shards: 0, desc: 'Juice pressed from giant apples, revives you when you die to enemies' },
@@ -2844,7 +2846,7 @@
       var lv = owned[it.id] || 0;
       if (!lv) return essDesc(it.id, 1);
       if (lv >= 6) return 'Level ' + lv + ' (MAX): ' + essDesc(it.id, lv);
-      return 'Now ' + ESS_PCT[lv] + '%  -  upgrade to ' + ESS_PCT[lv + 1] + '%: ' + essDesc(it.id, lv + 1);
+      return 'Now ' + pctOf(it.id, lv) + '%  -  upgrade to ' + pctOf(it.id, lv + 1) + '%: ' + essDesc(it.id, lv + 1);
     }
     function itemPrice(it) {
       if (!ESSENCES[it.id] || !owned[it.id]) return it.gold + ' Gold' + (it.shards ? ' + ' + it.shards + ' Shard' : '');
@@ -2894,7 +2896,7 @@
         if (!godMode) money -= cost;
         owned[it.id] = lv + 1;
         if (p.stam > maxStam()) p.stam = maxStam();
-        shopFlash(ESSENCES[it.id].name + ' upgraded to ' + ESS_PCT[lv + 1] + '%');
+        shopFlash(ESSENCES[it.id].name + ' upgraded to ' + pctOf(it.id, lv + 1) + '%');
         saveShop();
         return;
       }
@@ -4646,7 +4648,7 @@
         ctx.fillText(itemPrice(it), cx + cw / 2, y0 + lift + ch * 0.87);
         if (ESSENCES[it.id] && owned[it.id]) {
           ctx.fillStyle = lighten(ESSENCES[it.id].color, 0.2); ctx.font = 'bold ' + Math.round(11 * cw / 150 + 1) + 'px sans-serif';
-          ctx.fillText(ESS_PCT[owned[it.id]] + '%', cx + cw / 2, y0 + lift + ch * 0.08);
+          ctx.fillText(pctOf(it.id, owned[it.id]) + '%', cx + cw / 2, y0 + lift + ch * 0.08);
         }
       }
       var cur = SHOP_ITEMS[shopSel], dy = y0 + ch + 34;
