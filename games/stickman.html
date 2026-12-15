@@ -2863,7 +2863,7 @@
     function finishUnlock() {
       unlockAnim = null;
       var lines = ['Nice, an Essence!', 'Press O any time to put an Essence on.', 'Only one Essence can be on at a time.',
-                   'Come back with Gold to upgrade it - the stronger it gets, the bigger the downside too.'];
+                   'Come back with Gold to upgrade it.'];
       if (ownedList().length > 1) lines.splice(3, 0, 'With more than one, press A or D (or the arrow keys) to pick between them.');
       startTalk(lines);
     }
@@ -4080,9 +4080,8 @@
           ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = ag;
           ctx.beginPath(); ctx.arc(p.x, p.y - 50, 85, 0, Math.PI * 2); ctx.fill(); ctx.restore();
         }
-        if (eu >= 5) drawFlame(p.x, p.y + 6, 96, 180, ehex, 0.9, 0.3);
+        if (eu >= 5) drawFlame(p.x, p.y + 4, 58, 120, ehex, 0.4, 0.3);
         drawFigure(joints, blink ? 0.35 : 1);
-        if (eu >= 5) drawFlame(p.x, p.y + 6, 64, 120, ehex, 0.35, 2.1);
         if (p.hasSword) drawHeldSword();
       }
       drawBooms();
