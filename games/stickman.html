@@ -2816,8 +2816,8 @@
       }
     } catch (err) {}
     if (essence && !owned[essence]) essence = '';
-    /* Essence levels: 1 = bought (10%), then five upgrades: 20, 30, 40, 50, 100% */
-    var ESS_PCT = [0, 10, 20, 30, 40, 50, 100], ESS_UP = [250, 500, 1000, 2500, 5000];
+    /* Essence levels: 1 = bought (10%), then five upgrades: 20, 30, 40, 50, 60% */
+    var ESS_PCT = [0, 10, 20, 30, 40, 50, 60], ESS_UP = [250, 500, 1000, 2500, 5000];
     var ESSENCES = {
       iron: { name: 'Iron Essence', color: '#c3cede' },
       energy: { name: 'Energy Essence', color: '#ffd23a' },
@@ -2829,8 +2829,7 @@
       if (id === 'energy') return 'Endurance bar ' + P + ' bigger, but you move ' + P + ' slower';
       return P + ' more Gold from drops, but ' + P + ' less XP';
     }
-    /* the last level: Energy 90% (at 100% you couldn't move), Iron 60% (at 100% you couldn't hurt anything) */
-    function pctOf(id, lv) { return lv >= 6 && id === 'energy' ? 90 : lv >= 6 && id === 'iron' ? 60 : ESS_PCT[lv]; }
+    function pctOf(id, lv) { return ESS_PCT[lv]; }
     function essPct(id) { return essence === id && owned[id] ? pctOf(id, owned[id]) / 100 : 0; }
     function essUpgrades(id) { return Math.max(0, (owned[id] || 0) - 1); }
     var SHOP_ITEMS = [
