@@ -4080,12 +4080,19 @@
         /* a strong Essence shows on you: 4 upgrades = glowing, 5 = on fire */
         var eu = essence ? essUpgrades(essence) : 0, ehex = essence ? ESSENCES[essence].color : '';
         if (eu >= 4) {
-          var ag = ctx.createRadialGradient(p.x, p.y - 50, 8, p.x, p.y - 50, 85);
-          ag.addColorStop(0, rgba(ehex, 0.42 + 0.1 * Math.sin(T * 4))); ag.addColorStop(1, rgba(ehex, 0));
+          /* a soft glow around the chest and head, small enough not to get in the way */
+          var gx = joints.sh.x, gy = (joints.sh.y + joints.head.y) / 2 + 8;
+          var ag = ctx.createRadialGradient(gx, gy, 4, gx, gy, 48);
+          ag.addColorStop(0, rgba(ehex, 0.22 + 0.05 * Math.sin(T * 4))); ag.addColorStop(1, rgba(ehex, 0));
           ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = ag;
-          ctx.beginPath(); ctx.arc(p.x, p.y - 50, 85, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+          ctx.beginPath(); ctx.arc(gx, gy, 48, 0, Math.PI * 2); ctx.fill(); ctx.restore();
         }
-        if (eu >= 5) drawFlame(p.x, p.y + 4, 58, 120, ehex, 0.4, 0.3);
+        if (eu >= 5) {
+          /* small flames licking off the head, shoulders, arms and body */
+          var FJ = [[joints.head, 24, 38], [joints.sh, 20, 30], [joints.le, 14, 22], [joints.re, 14, 22],
+                    [joints.lh, 12, 20], [joints.rh, 12, 20], [{ x: (joints.sh.x + joints.hip.x) / 2, y: (joints.sh.y + joints.hip.y) / 2 }, 18, 26]];
+          for (var fj = 0; fj < FJ.length; fj++) drawFlame(FJ[fj][0].x, FJ[fj][0].y + 6, FJ[fj][1], FJ[fj][2], ehex, 0.5, fj * 1.3);
+        }
         drawFigure(joints, blink ? 0.35 : 1);
         if (p.hasSword) drawHeldSword();
       }
