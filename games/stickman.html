@@ -159,8 +159,8 @@
     /* Essences (bought in the shop): one on at a time, O to switch */
     var essence = '';
     try { essence = localStorage.getItem('stickman_essence') || ''; } catch (e) {}
-    function maxStam() { return essence === 'energy' ? MAX_STAM * 1.5 : MAX_STAM; }
-    function runSpeed() { return essence === 'energy' ? RUN * 0.85 : RUN; }
+    function maxStam() { return MAX_STAM * (1 + essPct('energy')); }
+    function runSpeed() { return RUN * (1 - essPct('energy')); }
     var PW = 22, PH = 98, TOOTH = 34;
     var LEN = { thigh: 23, shin: 23, upper: 17, fore: 17, torso: 30, head: 11 };
     var LEG = LEN.thigh + LEN.shin;
@@ -664,7 +664,7 @@
          forever (10 are already here). Get to the end. 5-counters lift you
          into spikes. The big 15-counter (you + 14 of them) lifts you to a
          lever that shuts the pipe; kill the rest for an Experience Pearl. */
-      { w: 6400, goal: [6270, 620], pipe: [700, 110],
+      { w: 6400, goal: [6270, 620], dropPipe: [700, 110],
         cols: [[0, 1400, 620], [1620, 900, 620], [2740, 500, 620], [3940, 700, 620], [4860, 600, 620], [5680, 720, 620]],
         counters: [[1400, 220, 620, 380, 5], [2520, 220, 620, 380, 5], [3240, 700, 620, 280, 15], [4640, 220, 620, 380, 5], [5460, 220, 620, 380, 5]],
         slabs: [[1380, 260, 300], [2500, 260, 300], [4620, 260, 300], [5440, 260, 300]],
@@ -2000,7 +2000,7 @@
 
     function hurtPlayer(dmg, dir) {
       if (p.dead || p.inv > 0 || godMode) return;   /* immune: no damage, no knockback */
-      if (essence === 'iron') dmg *= 0.9;
+      dmg *= 1 - essPct('iron');
       if (p.hp - dmg <= 0) p.byEnemy = true;   /* killed by an enemy: Apple Juice can bring you back */
       loseHp(dmg);
       p.inv = 0.6; p.stun = 0.22;
@@ -2797,30 +2797,82 @@
       juice = parseInt(localStorage.getItem('stickman_juice') || '0', 10) || 0;
       var shS = localStorage.getItem('stickman_shards');
       shards = shS === null ? -1 : (parseInt(shS, 10) || 0);
-      var ow = (localStorage.getItem('stickman_essences') || '').split(',');
-      for (var oi = 0; oi < ow.length; oi++) if (ow[oi]) owned[ow[oi]] = true;
+      var ow = (localStorage.getItem('stickman_ess_lv') || '').split(',');
+      for (var oi = 0; oi < ow.length; oi++) { var kv = ow[oi].split(':'); if (kv[0] && parseInt(kv[1], 10) > 0) owned[kv[0]] = parseInt(kv[1], 10); }
     } catch (err) {}
     /* older saves: every pearl you already have counts as a shard */
     if (shards < 0) shards = pearlCount;
+    /* Essences were reworked: the old ones are taken away (and paid back) so you can unlock them again */
+    try {
+      if (localStorage.getItem('stickman_ess_v2') !== '1') {
+        var oldE = (localStorage.getItem('stickman_essences') || '').split(','), nOld = 0;
+        for (oi = 0; oi < oldE.length; oi++) if (oldE[oi]) nOld++;
+        money += 1000 * nOld; shards += nOld; owned = {}; essence = '';
+        localStorage.removeItem('stickman_essences');
+        localStorage.setItem('stickman_ess_v2', '1');
+        localStorage.setItem('stickman_money', String(money));
+        localStorage.setItem('stickman_shards', String(shards));
+        localStorage.setItem('stickman_essence', '');
+      }
+    } catch (err) {}
+    if (essence && !owned[essence]) essence = '';
+    /* Essence levels: 1 = bought (10%), then five upgrades: 20, 30, 40, 50, 100% */
+    var ESS_PCT = [0, 10, 20, 30, 40, 50, 100], ESS_UP = [250, 500, 1000, 2500, 5000];
     var ESSENCES = {
-      iron: { name: 'Iron Essence', color: '#c3cede', desc: 'Take 10% less damage, but deal 10% less damage' },
-      energy: { name: 'Energy Essence', color: '#ffd23a', desc: 'Endurance bar 150%, but you move 15% slower' },
-      greed: { name: 'Greed Essence', color: '#4fe08f', desc: '30% more Gold from drops, but 30% less XP' }
+      iron: { name: 'Iron Essence', color: '#c3cede' },
+      energy: { name: 'Energy Essence', color: '#ffd23a' },
+      greed: { name: 'Greed Essence', color: '#4fe08f' }
     };
+    function essDesc(id, lv) {
+      var P = ESS_PCT[Math.max(1, lv)] + '%';
+      if (id === 'iron') return 'Take ' + P + ' less damage, but deal ' + P + ' less damage';
+      if (id === 'energy') return 'Endurance bar ' + P + ' bigger, but you move ' + P + ' slower';
+      return P + ' more Gold from drops, but ' + P + ' less XP';
+    }
+    function essPct(id) { return essence === id && owned[id] ? ESS_PCT[owned[id]] / 100 : 0; }
+    function essUpgrades(id) { return Math.max(0, (owned[id] || 0) - 1); }
     var SHOP_ITEMS = [
-      { id: 'juice', name: 'Apple Juice', gold: 400, shards: 0, desc: 'Juice pressed from giant apples, revives you when you die to enemies' },
-      { id: 'gapple', name: 'Golden Apple', gold: 100, shards: 0, desc: 'Same as a regular golden apple - eaten right away' },
+      { id: 'juice', name: 'Apple Juice', gold: 500, shards: 0, desc: 'Juice pressed from giant apples, revives you when you die to enemies' },
+      { id: 'gapple', name: 'Golden Apple', gold: 500, shards: 0, desc: 'Same as a regular golden apple - eaten right away' },
       { id: 'giant', name: 'Giant Golden Apple', gold: 1000, shards: 0, desc: 'Full health plus 150 extra - eaten right away' },
-      { id: 'iron', name: 'Iron Essence', gold: 1000, shards: 1, desc: ESSENCES.iron.desc },
-      { id: 'energy', name: 'Energy Essence', gold: 1000, shards: 1, desc: ESSENCES.energy.desc },
-      { id: 'greed', name: 'Greed Essence', gold: 1000, shards: 1, desc: ESSENCES.greed.desc }
+      { id: 'iron', name: 'Iron Essence', gold: 1000, shards: 1 },
+      { id: 'energy', name: 'Energy Essence', gold: 1000, shards: 1 },
+      { id: 'greed', name: 'Greed Essence', gold: 1000, shards: 1 }
     ];
+    function itemDesc(it) {
+      if (!ESSENCES[it.id]) return it.desc;
+      var lv = owned[it.id] || 0;
+      if (!lv) return essDesc(it.id, 1);
+      if (lv >= 6) return 'Level ' + lv + ' (MAX): ' + essDesc(it.id, lv);
+      return 'Now ' + ESS_PCT[lv] + '%  -  upgrade to ' + ESS_PCT[lv + 1] + '%: ' + essDesc(it.id, lv + 1);
+    }
+    function itemPrice(it) {
+      if (!ESSENCES[it.id] || !owned[it.id]) return it.gold + ' Gold' + (it.shards ? ' + ' + it.shards + ' Shard' : '');
+      if (owned[it.id] >= 6) return 'MAX';
+      return 'Upgrade: ' + ESS_UP[owned[it.id] - 1] + ' Gold';
+    }
+    var unlockAnim = null;
+    function startUnlock(id) {
+      var fr = [];
+      for (var i = 0; i < 11; i++) fr.push({ a: i / 11 * Math.PI * 2 + Math.random() * 0.4, sp: 260 + Math.random() * 260, rot: Math.random() * 6, vr: (Math.random() - 0.5) * 12, sz: 8 + Math.random() * 12 });
+      var sp = [];
+      for (i = 0; i < 60; i++) sp.push({ a: Math.random() * Math.PI * 2, sp: 120 + Math.random() * 520, sz: 2 + Math.random() * 4 });
+      unlockAnim = { id: id, t: 0, frags: fr, sparks: sp };
+      shopOpen = false; keys = {};
+    }
+    function finishUnlock() {
+      unlockAnim = null;
+      var lines = ['Nice, an Essence!', 'Press O any time to put an Essence on.', 'Only one Essence can be on at a time.',
+                   'Come back with Gold to upgrade it - the stronger it gets, the bigger the downside too.'];
+      if (ownedList().length > 1) lines.splice(3, 0, 'With more than one, press A or D (or the arrow keys) to pick between them.');
+      startTalk(lines);
+    }
     function saveShop() {
       try {
         localStorage.setItem('stickman_juice', String(juice));
         localStorage.setItem('stickman_shards', String(shards));
-        var ol = []; for (var k in owned) if (owned.hasOwnProperty(k)) ol.push(k);
-        localStorage.setItem('stickman_essences', ol.join(','));
+        var ol = []; for (var k in owned) if (owned.hasOwnProperty(k) && owned[k]) ol.push(k + ':' + owned[k]);
+        localStorage.setItem('stickman_ess_lv', ol.join(','));
         localStorage.setItem('stickman_essence', essence);
       } catch (err) {}
       saveMoneyXp();
@@ -2828,7 +2880,19 @@
     function ownedList() { var l = []; for (var k in ESSENCES) if (ESSENCES.hasOwnProperty(k) && owned[k]) l.push(k); return l; }
     function shopFlash(m) { shopMsg = m; shopMsgT = 2; }
     function buyItem(it) {
-      if (ESSENCES[it.id] && owned[it.id]) { shopFlash('You already have that'); return; }
+      if (ESSENCES[it.id] && owned[it.id]) {
+        /* upgrade */
+        var lv = owned[it.id];
+        if (lv >= 6) { shopFlash('Already at the max'); return; }
+        var cost = ESS_UP[lv - 1];
+        if (!godMode && money < cost) { shopFlash('Not enough Gold'); return; }
+        if (!godMode) money -= cost;
+        owned[it.id] = lv + 1;
+        if (p.stam > maxStam()) p.stam = maxStam();
+        shopFlash(ESSENCES[it.id].name + ' upgraded to ' + ESS_PCT[lv + 1] + '%');
+        saveShop();
+        return;
+      }
       if (!godMode && money < it.gold) { shopFlash('Not enough Gold'); return; }
       if (shards < it.shards) { shopFlash('Not enough Experience Pearl Shards'); return; }
       if (!godMode) money -= it.gold;
@@ -2837,13 +2901,10 @@
       else if (it.id === 'gapple') { eatGoldApple(); shopFlash('Ate a Golden Apple'); }
       else if (it.id === 'giant') { eatGoldApple(GIANT_GOLD_HP); shopFlash('Ate a Giant Golden Apple'); }
       else {
-        owned[it.id] = true;
+        owned[it.id] = 1;
         saveShop();
-        /* the shopkeeper explains how Essences work */
-        shopOpen = false; keys = {};
-        var lines = ['Nice, an Essence!', 'Press O any time to put an Essence on.', 'Only one Essence can be on at a time.'];
-        if (ownedList().length > 1) lines.push('With more than one, press A or D (or the arrow keys) to pick between them.');
-        startTalk(lines);
+        /* the stone bursts open, then the shopkeeper explains how Essences work */
+        startUnlock(it.id);
         return;
       }
       saveShop();
@@ -2883,7 +2944,8 @@
       if (e.pearl) dropPearl(e.x, e.y - 80);
       if (!e.dead) {
         var rw = REWARD[e.kind] || [1, 10];
-        if (essence === 'greed') rw = [Math.floor(rw[0] * 0.7), Math.floor(rw[1] * 1.3)];
+        var gp = essPct('greed');
+        if (gp) rw = [Math.floor(rw[0] * (1 - gp)), Math.floor(rw[1] * (1 + gp))];
         xp += rw[0]; money += rw[1]; moneyPop = 1;
         saveMoneyXp();
       }
@@ -3028,7 +3090,7 @@
             /* hitting him while you're in the air coming down = critical hit */
             var crit = !p.onGround && p.vy > 0;
             var dmg = p.bigSword ? (crit ? BIG_CRIT : BIG_DMG) : (crit ? SWORD_DMG * 2 : SWORD_DMG);
-            if (essence === 'iron') dmg *= 0.9;
+            dmg *= 1 - essPct('iron');
             var hx = enemy.x - p.face * 8, hy = clamp(p.y - 60, enemy.y - 90, enemy.y - 20);
             enemy.hp = Math.max(0, enemy.hp - dmg);
             enemy.flash = 0.12;
@@ -3078,16 +3140,16 @@
 
       /* the pipe up in the ceiling: a red guy drops out every second until the lever's pulled */
       var PL0 = LEVELS[level];
-      if (PL0.pipe && !pipeOff && !p.dead) {
+      if (PL0.dropPipe && !pipeOff && !p.dead) {
         pipeT += dt;
         var aliveN = 0;
         for (i = 0; i < enemies.length; i++) if (!enemies[i].dead) aliveN++;
         if (pipeT >= 1) {
           pipeT -= 1;
           if (aliveN < 30) {
-            var pg = makeEnemy(PL0.pipe[0], 620, true, false, 'blade');
-            pg.y = PL0.pipe[1] + PH; pg.vy = 120; pg.onGround = false; pg.mode = 'fight'; pg.cool = 0.6;
-            pg.face = p.x >= PL0.pipe[0] ? 1 : -1;
+            var pg = makeEnemy(PL0.dropPipe[0], 620, true, false, 'blade');
+            pg.y = PL0.dropPipe[1] + PH; pg.vy = 120; pg.onGround = false; pg.mode = 'fight'; pg.cool = 0.6;
+            pg.face = p.x >= PL0.dropPipe[0] ? 1 : -1;
             animateEnemy(pg, 0);
             enemies.push(pg);
           }
@@ -3108,7 +3170,7 @@
         if (!left2) {
           /* the pearl drops out of the pipe */
           lever.paid = true;
-          var PP = LEVELS[level].pipe;
+          var PP = LEVELS[level].dropPipe;
           pearls.push(makePearl(PP[0], PP[1] + 14, 60, 'L' + level + '_drop'));
           burst(PP[0], PP[1] + 10, 22, ['#ff8ad8', '#ffd6f2', '#ffffff'], 320);
           hint.innerHTML = 'Something fell out of the pipe...'; hint.classList.add('show'); hintT = 3;
@@ -3211,6 +3273,7 @@
         if (hintT <= 0) hint.classList.remove('show');
       }
 
+      if (unlockAnim) { unlockAnim.t += dt; if (unlockAnim.t >= 3.6) finishUnlock(); return; }
       if (shopOpen || essMenu) { updateCamera(dt); return; }
       updateShop(dt);
       updatePieces(dt);
@@ -4009,7 +4072,17 @@
       if (joints && !p.dead) {
         /* blink while you're briefly invincible after a hit */
         var blink = p.inv > 0 && Math.floor(p.inv / 0.08) % 2 === 0;
+        /* a strong Essence shows on you: 4 upgrades = glowing, 5 = on fire */
+        var eu = essence ? essUpgrades(essence) : 0, ehex = essence ? ESSENCES[essence].color : '';
+        if (eu >= 4) {
+          var ag = ctx.createRadialGradient(p.x, p.y - 50, 8, p.x, p.y - 50, 85);
+          ag.addColorStop(0, rgba(ehex, 0.42 + 0.1 * Math.sin(T * 4))); ag.addColorStop(1, rgba(ehex, 0));
+          ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = ag;
+          ctx.beginPath(); ctx.arc(p.x, p.y - 50, 85, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
+        if (eu >= 5) drawFlame(p.x, p.y + 6, 96, 180, ehex, 0.9, 0.3);
         drawFigure(joints, blink ? 0.35 : 1);
+        if (eu >= 5) drawFlame(p.x, p.y + 6, 64, 120, ehex, 0.35, 2.1);
         if (p.hasSword) drawHeldSword();
       }
       drawBooms();
@@ -4042,6 +4115,7 @@
       if (state === 'play' && p.dead && p.juiceT > 0) drawRevive();
       if (shopOpen) drawShopUI();
       if (essMenu) drawEssMenu();
+      if (unlockAnim) drawUnlock();
     }
 
     function drawApple() {
@@ -4310,25 +4384,178 @@
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
       ctx.fillRect(0, 0, canvas.width / dpr, canvas.height / dpr);
     }
-    /* a gem-like crystal in an Essence's colour */
-    function drawEssenceGem(x, y, s, color) {
-      ctx.save();
-      ctx.translate(x, y); ctx.scale(s, s);
-      ctx.fillStyle = color; ctx.strokeStyle = 'rgba(0,0,0,0.45)'; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
-      ctx.beginPath(); ctx.moveTo(0, -16); ctx.lineTo(11, -4); ctx.lineTo(7, 14); ctx.lineTo(-7, 14); ctx.lineTo(-11, -4); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.45)';
-      ctx.beginPath(); ctx.moveTo(0, -16); ctx.lineTo(-11, -4); ctx.lineTo(-3, -2); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(0,0,0,0.18)';
-      ctx.beginPath(); ctx.moveTo(11, -4); ctx.lineTo(7, 14); ctx.lineTo(1, 2); ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
     function drawShopPicture(id, x, y, s) {
       if (id === 'juice') drawJuiceCan(x, y, 2.6 * s);
       else if (id === 'gapple' || id === 'giant') {
         ctx.save(); ctx.translate(x, y + 26 * s); var k = (id === 'giant' ? 1.25 : 0.8) * s; ctx.scale(k, k);
         drawAppleAt(0, 0, 26, true); ctx.restore();
-      } else drawEssenceGem(x, y, 1.7 * s, ESSENCES[id].color);
+      } else drawStone(x, y + 4 * s, 1.5 * s, ESSENCES[id].color, owned[id] ? essUpgrades(id) : -1, 0);
+    }
+
+    /* mix a #rrggbb colour toward white (k = 0..1) */
+    function lighten(hex, k) {
+      var r = parseInt(hex.substr(1, 2), 16), g = parseInt(hex.substr(3, 2), 16), b = parseInt(hex.substr(5, 2), 16);
+      r = Math.round(r + (255 - r) * k); g = Math.round(g + (255 - g) * k); b = Math.round(b + (255 - b) * k);
+      return 'rgb(' + r + ',' + g + ',' + b + ')';
+    }
+    function rgba(hex, a) {
+      return 'rgba(' + parseInt(hex.substr(1, 2), 16) + ',' + parseInt(hex.substr(3, 2), 16) + ',' + parseInt(hex.substr(5, 2), 16) + ',' + a + ')';
+    }
+
+    /* fire: overlapping teardrop tongues of flame that lick upward, sway and
+       flicker - a coloured outer flame, a brighter middle and a white-hot
+       core, blended so the overlaps glow - not a spray of dots */
+    var FLAME_T = [[0, 1, 0.34], [-0.42, 0.62, 0.3], [0.42, 0.7, 0.3], [-0.2, 0.82, 0.26], [0.24, 0.78, 0.26], [-0.62, 0.38, 0.22], [0.62, 0.42, 0.22]];
+    function drawFlame(cx, baseY, w, h, hex, alpha, seed) {
+      var t = T + (seed || 0);
+      var passes = [[1, 1, 0.5], [0.72, 0.8, 0.65], [0.42, 0.5, 0.6]];
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (var L = 0; L < 3; L++) {
+        var kw = passes[L][0], kh = passes[L][1], a = passes[L][2] * alpha;
+        for (var i = 0; i < FLAME_T.length; i++) {
+          var F = FLAME_T[i];
+          var lick = 0.78 + 0.22 * Math.sin(t * 8.3 + i * 2.7 + L) + 0.08 * Math.sin(t * 19 + i * 5.1);
+          var th = h * kh * F[1] * lick;
+          var r = w * kw * F[2] * 0.5 * (0.9 + 0.1 * Math.sin(t * 6 + i));
+          var bx = cx + F[0] * w * 0.5 * kw;
+          var sway = Math.sin(t * 5.1 + i * 1.9 + L * 0.4) * r * 0.9 + Math.sin(t * 2.3 + i) * r * 0.4;
+          var wig = Math.sin(t * 11.7 + i * 3.3) * r * 0.45;
+          var g = ctx.createLinearGradient(0, baseY, 0, baseY - th);
+          if (L === 2) { g.addColorStop(0, 'rgba(255,255,255,' + a + ')'); g.addColorStop(0.5, 'rgba(255,255,240,' + (a * 0.6) + ')'); g.addColorStop(1, rgba(hex, 0)); }
+          else if (L === 1) { g.addColorStop(0, rgba(lightHex(hex, 0.55), a)); g.addColorStop(0.55, rgba(hex, a * 0.8)); g.addColorStop(1, rgba(hex, 0)); }
+          else { g.addColorStop(0, rgba(hex, a)); g.addColorStop(0.6, rgba(hex, a * 0.7)); g.addColorStop(1, rgba(hex, 0)); }
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(bx - r, baseY);
+          ctx.bezierCurveTo(bx - r * 1.05, baseY - th * 0.35, bx - r * 0.5 + wig, baseY - th * 0.7, bx + sway, baseY - th);
+          ctx.bezierCurveTo(bx + r * 0.45 + wig, baseY - th * 0.68, bx + r * 1.05, baseY - th * 0.35, bx + r, baseY);
+          ctx.quadraticCurveTo(bx, baseY + r * 0.7, bx - r, baseY);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+    function lightHex(hex, k) {
+      var r = parseInt(hex.substr(1, 2), 16), g = parseInt(hex.substr(3, 2), 16), b = parseInt(hex.substr(5, 2), 16);
+      function h2(v) { v = Math.round(v); return (v < 16 ? '0' : '') + v.toString(16); }
+      return '#' + h2(r + (255 - r) * k) + h2(g + (255 - g) * k) + h2(b + (255 - b) * k);
+    }
+
+    /* an Essence stone: a rough grey rock with veins of the essence's colour.
+       upg = upgrades bought (-1 = not owned yet): 3 glows, 4 glows more, 5 is on fire */
+    var STONE = [[-22, -4], [-15, -19], [-2, -25], [13, -20], [23, -8], [22, 8], [12, 19], [-3, 22], [-16, 17], [-24, 6]];
+    var VEINS = [[[-12, -12], [-4, -4], [-8, 6], [-2, 14]], [[4, -18], [6, -6], [14, 2]], [[-18, 4], [-8, 6]], [[6, -6], [2, 6], [8, 14]]];
+    function drawStone(x, y, s, hex, upg, crack) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (upg >= 5) { ctx.save(); ctx.scale(s, s); drawFlame(0, 20, 62, 92, hex, 1, x * 0.01); ctx.restore(); }
+      if (upg >= 3) {
+        var pulse = 0.75 + 0.25 * Math.sin(T * 3);
+        var R = s * (upg >= 4 ? 52 : 38);
+        var hg = ctx.createRadialGradient(0, 0, s * 6, 0, 0, R);
+        hg.addColorStop(0, rgba(hex, (upg >= 4 ? 0.6 : 0.38) * pulse)); hg.addColorStop(1, rgba(hex, 0));
+        ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.scale(s, s);
+      var g = ctx.createLinearGradient(-20, -22, 18, 22);
+      g.addColorStop(0, '#a3a8b2'); g.addColorStop(0.5, '#6d727c'); g.addColorStop(1, '#3d4048');
+      ctx.fillStyle = g; ctx.strokeStyle = '#25272d'; ctx.lineWidth = 2 / Math.max(1, s * 0.6); ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (var i = 0; i < STONE.length; i++) { if (i === 0) ctx.moveTo(STONE[i][0], STONE[i][1]); else ctx.lineTo(STONE[i][0], STONE[i][1]); }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      /* chips and facets */
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.beginPath(); ctx.moveTo(-15, -19); ctx.lineTo(-2, -25); ctx.lineTo(-6, -12); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.beginPath(); ctx.moveTo(22, 8); ctx.lineTo(12, 19); ctx.lineTo(8, 6); ctx.closePath(); ctx.fill();
+      /* the veins of essence */
+      var vk = upg < 0 ? 0.35 : 1, cr = crack || 0;
+      ctx.strokeStyle = upg < 0 ? rgba(hex, 0.45) : lighten(hex, 0.25);
+      ctx.lineWidth = 2.2 + cr * 1.5; ctx.lineCap = 'round';
+      if (upg >= 3 || cr > 0) { ctx.shadowColor = hex; ctx.shadowBlur = (upg >= 4 ? 14 : 8) + cr * 14; }
+      var nv = cr > 0 ? VEINS.length : (upg < 0 ? 2 : 3);
+      for (var v = 0; v < nv; v++) {
+        var V = VEINS[v];
+        ctx.beginPath(); ctx.moveTo(V[0][0], V[0][1]);
+        for (var j = 1; j < V.length; j++) ctx.lineTo(V[j][0], V[j][1]);
+        ctx.globalAlpha = vk; ctx.stroke();
+      }
+      ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+      ctx.restore();
+      if (upg >= 5) { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); drawFlame(0, 20, 46, 60, hex, 0.45, 1.7 + x * 0.01); ctx.restore(); }
+    }
+
+    /* the stone cracks, shakes and bursts open in the essence's colour */
+    function drawUnlock() {
+      var W = canvas.width / dpr, H = canvas.height / dpr, A = unlockAnim, E = ESSENCES[A.id], t = A.t;
+      var cx = W / 2, cy = H * 0.45, hex = E.color, BT = 1.4;
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.78)'; ctx.fillRect(0, 0, W, H);
+      if (t < BT) {
+        var k = t / BT, sh = k * k * 9;
+        drawStone(cx + Math.sin(t * 70) * sh, cy + Math.cos(t * 53) * sh * 0.6, 3.2, hex, -1, k);
+        var hg = ctx.createRadialGradient(cx, cy, 10, cx, cy, 160);
+        hg.addColorStop(0, rgba(hex, 0.35 * k)); hg.addColorStop(1, rgba(hex, 0));
+        ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(cx, cy, 160, 0, Math.PI * 2); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+      } else {
+        var b = t - BT, i;
+        /* rays */
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(b * 0.6);
+        ctx.globalCompositeOperation = 'lighter';
+        var rl = Math.min(1, b * 3) * Math.max(W, H) * 0.7;
+        for (i = 0; i < 14; i++) {
+          ctx.rotate(Math.PI * 2 / 14);
+          var rg = ctx.createLinearGradient(0, 0, rl, 0);
+          rg.addColorStop(0, rgba(hex, 0.5 * Math.max(0, 1 - b * 0.35))); rg.addColorStop(1, rgba(hex, 0));
+          ctx.fillStyle = rg;
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(rl, -rl * 0.07); ctx.lineTo(rl, rl * 0.07); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+        /* the essence itself: a burning core of colour */
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        var core = 60 + 10 * Math.sin(T * 5);
+        var cg = ctx.createRadialGradient(cx, cy, 4, cx, cy, core * 1.8);
+        cg.addColorStop(0, 'rgba(255,255,255,0.95)'); cg.addColorStop(0.3, rgba(hex, 0.85)); cg.addColorStop(1, rgba(hex, 0));
+        ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, core * 1.8, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        drawFlame(cx, cy + 50, 120, 190, hex, Math.min(1, b * 2) * 0.9, 0);
+        /* sparks */
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (i = 0; i < A.sparks.length; i++) {
+          var S = A.sparks[i], d = S.sp * b, fa = Math.max(0, 1 - b * 0.6);
+          ctx.fillStyle = rgba(hex, fa);
+          ctx.beginPath(); ctx.arc(cx + Math.cos(S.a) * d, cy + Math.sin(S.a) * d + 60 * b * b, S.sz * fa, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        /* stone fragments flying apart */
+        for (i = 0; i < A.frags.length; i++) {
+          var F = A.frags[i], fd = F.sp * b;
+          ctx.save();
+          ctx.translate(cx + Math.cos(F.a) * fd, cy + Math.sin(F.a) * fd + 420 * b * b);
+          ctx.rotate(F.rot + F.vr * b);
+          ctx.globalAlpha = Math.max(0, 1 - b * 0.7);
+          ctx.fillStyle = '#6d727c'; ctx.strokeStyle = '#25272d'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(-F.sz, -F.sz * 0.4); ctx.lineTo(0, -F.sz * 0.8); ctx.lineTo(F.sz * 0.9, 0); ctx.lineTo(F.sz * 0.2, F.sz * 0.7); ctx.lineTo(-F.sz * 0.7, F.sz * 0.5); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+        }
+        /* flash */
+        if (b < 0.35) { ctx.fillStyle = 'rgba(255,255,255,' + (0.85 * (1 - b / 0.35)) + ')'; ctx.fillRect(0, 0, W, H); }
+        /* name */
+        if (b > 0.4) {
+          ctx.globalAlpha = Math.min(1, (b - 0.4) * 2.5);
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = lighten(hex, 0.3); ctx.font = 'bold 40px sans-serif';
+          ctx.shadowColor = hex; ctx.shadowBlur = 18;
+          ctx.fillText(E.name, cx, cy + 150);
+          ctx.shadowBlur = 0; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px sans-serif';
+          ctx.fillText('Unlocked!', cx, cy + 192);
+          ctx.globalAlpha = 1;
+        }
+      }
+      ctx.restore();
     }
     /* the shop: a row of cards with pictures, the chosen one's description underneath */
     function drawShopUI() {
@@ -4346,29 +4573,40 @@
       ctx.textAlign = 'right'; ctx.fillStyle = '#ffc2ec';
       ctx.fillText('Pearl Shards: ' + shards, x0 + rowW, y0 - 14);
       for (var i = 0; i < n; i++) {
-        var it = SHOP_ITEMS[i], cx = x0 + i * (cw + gap), sel = i === shopSel, have = ESSENCES[it.id] && owned[it.id];
+        var it = SHOP_ITEMS[i], cx = x0 + i * (cw + gap), sel = i === shopSel, have = ESSENCES[it.id] && owned[it.id] >= 6;
         var lift = sel ? -8 : 0;
         ctx.fillStyle = sel ? 'rgba(40,52,92,0.98)' : 'rgba(18,24,48,0.95)';
         ctx.fillRect(cx, y0 + lift, cw, ch);
         ctx.strokeStyle = sel ? '#ffe28a' : '#39425a'; ctx.lineWidth = sel ? 3 : 1.5;
         ctx.strokeRect(cx, y0 + lift, cw, ch);
-        ctx.globalAlpha = have ? 0.4 : 1;
+        ctx.globalAlpha = 1;
         drawShopPicture(it.id, cx + cw / 2, y0 + lift + ch * 0.36, cw / 150);
         ctx.globalAlpha = 1;
         ctx.textAlign = 'center';
         ctx.fillStyle = have ? '#7c8698' : '#ffffff'; ctx.font = 'bold ' + Math.round(13 * cw / 150 + 1) + 'px sans-serif';
         ctx.fillText(it.name, cx + cw / 2, y0 + lift + ch * 0.72);
-        ctx.fillStyle = have ? '#7c8698' : '#ffe28a'; ctx.font = Math.round(12 * cw / 150 + 1) + 'px sans-serif';
-        ctx.fillText(have ? 'Owned' : it.gold + ' Gold' + (it.shards ? ' + ' + it.shards + ' Shard' : ''), cx + cw / 2, y0 + lift + ch * 0.87);
+        var up = ESSENCES[it.id] && owned[it.id] && owned[it.id] < 6;
+        if (up) {
+          /* the Upgrade button */
+          ctx.fillStyle = sel ? '#4fe08f' : '#2a7a52';
+          ctx.fillRect(cx + 8, y0 + lift + ch * 0.8, cw - 16, ch * 0.14);
+          ctx.fillStyle = sel ? '#0a1a10' : '#d8ffe8';
+        } else ctx.fillStyle = have ? '#7c8698' : '#ffe28a';
+        ctx.font = (up ? 'bold ' : '') + Math.round(12 * cw / 150 + 1) + 'px sans-serif';
+        ctx.fillText(itemPrice(it), cx + cw / 2, y0 + lift + ch * 0.87);
+        if (ESSENCES[it.id] && owned[it.id]) {
+          ctx.fillStyle = lighten(ESSENCES[it.id].color, 0.2); ctx.font = 'bold ' + Math.round(11 * cw / 150 + 1) + 'px sans-serif';
+          ctx.fillText(ESS_PCT[owned[it.id]] + '%', cx + cw / 2, y0 + lift + ch * 0.08);
+        }
       }
       var cur = SHOP_ITEMS[shopSel], dy = y0 + ch + 34;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px sans-serif';
       ctx.fillText(cur.name, W / 2, dy);
       ctx.fillStyle = '#cfe0ff'; ctx.font = '16px sans-serif';
-      ctx.fillText(cur.desc, W / 2, dy + 28);
+      ctx.fillText(itemDesc(cur), W / 2, dy + 28);
       ctx.fillStyle = shopMsgT > 0 ? '#7bffb2' : '#7c8698'; ctx.font = (shopMsgT > 0 ? 'bold ' : '') + '14px sans-serif';
-      ctx.fillText(shopMsgT > 0 ? shopMsg : 'A / D or arrows to choose  -  Enter or I to buy  -  P or Esc to close', W / 2, dy + 62);
+      ctx.fillText(shopMsgT > 0 ? shopMsg : 'A / D or arrows to choose  -  Enter or I to buy / upgrade  -  P or Esc to close', W / 2, dy + 62);
       ctx.restore();
     }
 
@@ -4390,13 +4628,13 @@
         ctx.fillRect(cx, by + 50, cw, 70);
         ctx.strokeStyle = sel ? (E ? E.color : '#a0c4ff') : '#39425a'; ctx.lineWidth = sel ? 3 : 1.5;
         ctx.strokeRect(cx, by + 50, cw, 70);
-        if (E) { ctx.fillStyle = E.color; ctx.beginPath(); ctx.arc(cx + cw / 2, by + 72, 9, 0, Math.PI * 2); ctx.fill(); }
+        if (E) drawStone(cx + cw / 2, by + 74, 0.55, E.color, essUpgrades(eo[i]), 0);
         ctx.fillStyle = sel ? '#ffffff' : '#a8b2c6'; ctx.font = (sel ? 'bold ' : '') + '14px sans-serif';
         ctx.fillText(E ? E.name : 'None', cx + cw / 2, by + (E ? 102 : 85));
       }
       var cur = ESSENCES[eo[essSel]];
       ctx.font = '14px sans-serif'; ctx.fillStyle = '#cfe0ff';
-      ctx.fillText(cur ? cur.desc : 'No Essence on', W / 2, by + 145);
+      ctx.fillText(cur ? essDesc(eo[essSel], owned[eo[essSel]]) : 'No Essence on', W / 2, by + 145);
       ctx.fillStyle = '#7c8698'; ctx.font = '13px sans-serif';
       ctx.fillText('A / D or arrows to switch  -  O to close', W / 2, by + 172);
       ctx.restore();
@@ -4747,7 +4985,7 @@
       if (npc && npc.J) drawFigure(npc.J, 1, '#4fe08f');
       if (shop) drawShopStand();
       if (lever) drawLever();
-      if (LEVELS[level].pipe) drawPipe(LEVELS[level].pipe);
+      if (LEVELS[level].dropPipe) drawPipe(LEVELS[level].dropPipe);
       if (injured) drawInjured();
       /* the raid: a "!" over every one of them while they stare at you */
       if (cutscene && cutscene.t > 0.25) {
@@ -5109,6 +5347,7 @@
         return;
       }
       if (state === 'won') return;
+      if (unlockAnim) { if (!e.repeat && unlockAnim.t > 2 && (c === 'Enter' || c === 'Space' || c === 'KeyI')) unlockAnim.t = 3.6; return; }
       if (shopOpen && !e.repeat) {
         if (c === 'KeyA' || c === 'ArrowLeft') shopSel = (shopSel + SHOP_ITEMS.length - 1) % SHOP_ITEMS.length;
         if (c === 'KeyD' || c === 'ArrowRight') shopSel = (shopSel + 1) % SHOP_ITEMS.length;
