@@ -2950,8 +2950,15 @@
       return P + ' more Gold from drops, but ' + P + ' less XP';
     }
     function pctOf(id, lv) { return ESS_PCT[lv]; }
-    function essPct(id) { return essence === id && owned[id] ? pctOf(id, owned[id]) / 100 : 0; }
-    function essUpgrades(id) { return Math.max(0, (owned[id] || 0) - 1); }
+    /* the level each Essence is set to (W / S in the switcher) - never above what you bought */
+    var useLv = {};
+    try {
+      var ul = (localStorage.getItem('stickman_ess_use') || '').split(',');
+      for (var ui = 0; ui < ul.length; ui++) { var uv = ul[ui].split(':'); if (uv[0] && parseInt(uv[1], 10) > 0) useLv[uv[0]] = parseInt(uv[1], 10); }
+    } catch (err) {}
+    function lvOf(id) { return owned[id] ? Math.max(1, Math.min(owned[id], useLv[id] || owned[id])) : 0; }
+    function essPct(id) { return essence === id && owned[id] ? pctOf(id, lvOf(id)) / 100 : 0; }
+    function essUpgrades(id) { return Math.max(0, lvOf(id) - 1); }
     var SHOP_ITEMS = [
       { id: 'apple', name: 'Apple', gold: 150, shards: 0, desc: 'Same as an apple - eaten right away', later: true },
       { id: 'juice', name: 'Apple Juice', gold: 500, shards: 0, desc: 'Juice pressed from giant apples, revives you when you die to enemies' },
@@ -2967,12 +2974,25 @@
     var shop2 = false;
     try { shop2 = localStorage.getItem('stickman_shop2') === '1'; } catch (err) {}
     function shopItems() { var l = []; for (var i = 0; i < SHOP_ITEMS.length; i++) if (shop2 || !SHOP_ITEMS[i].later) l.push(SHOP_ITEMS[i]); return l; }
+    /* Essences reset again (everything spent on them is paid back) */
+    try {
+      if (localStorage.getItem('stickman_ess_v3') !== '1') {
+        for (var rk in owned) if (owned.hasOwnProperty(rk) && owned[rk] && ESSENCES[rk]) {
+          for (var ri = 0; ri < SHOP_ITEMS.length; ri++) if (SHOP_ITEMS[ri].id === rk) { money += SHOP_ITEMS[ri].gold; shards += SHOP_ITEMS[ri].shards; }
+          for (var rl = 1; rl < owned[rk]; rl++) money += upCost(rk, rl);
+        }
+        owned = {}; useLv = {}; essence = '';
+        localStorage.setItem('stickman_ess_v3', '1');
+        localStorage.setItem('stickman_ess_lv', ''); localStorage.setItem('stickman_ess_use', ''); localStorage.setItem('stickman_essence', '');
+        localStorage.setItem('stickman_money', String(money)); localStorage.setItem('stickman_shards', String(shards));
+      }
+    } catch (err) {}
     function itemDesc(it) {
       if (!ESSENCES[it.id]) return it.desc;
       var lv = owned[it.id] || 0;
       if (!lv) return essDesc(it.id, 1);
       if (lv >= 6) return 'Level ' + lv + ' (MAX): ' + essDesc(it.id, lv);
-      return 'Now ' + pctOf(it.id, lv) + '%  -  upgrade to ' + pctOf(it.id, lv + 1) + '%: ' + essDesc(it.id, lv + 1);
+      return 'Level ' + lv + ' (' + pctOf(it.id, lv) + '%)  -  upgrade to Level ' + (lv + 1) + ': ' + essDesc(it.id, lv + 1);
     }
     function itemPrice(it) {
       if (!ESSENCES[it.id] || !owned[it.id]) return it.gold + ' Gold' + (it.shards ? ' + ' + it.shards + ' Shard' : '');
@@ -3006,6 +3026,8 @@
         localStorage.setItem('stickman_shards', String(shards));
         var ol = []; for (var k in owned) if (owned.hasOwnProperty(k) && owned[k]) ol.push(k + ':' + owned[k]);
         localStorage.setItem('stickman_ess_lv', ol.join(','));
+        var us = []; for (k in owned) if (owned.hasOwnProperty(k) && owned[k]) us.push(k + ':' + lvOf(k));
+        localStorage.setItem('stickman_ess_use', us.join(','));
         localStorage.setItem('stickman_essence', essence);
       } catch (err) {}
       saveMoneyXp();
@@ -3020,22 +3042,22 @@
         var cost = upCost(it.id, lv);
         if (!godMode && money < cost) { shopFlash('Not enough Gold'); return; }
         if (!godMode) money -= cost;
-        owned[it.id] = lv + 1;
+        owned[it.id] = lv + 1; useLv[it.id] = lv + 1;
         if (p.stam > maxStam()) p.stam = maxStam();
         shopFlash(ESSENCES[it.id].name + ' upgraded to ' + pctOf(it.id, lv + 1) + '%');
         saveShop();
         return;
       }
       if (!godMode && money < it.gold) { shopFlash('Not enough Gold'); return; }
-      if (shards < it.shards) { shopFlash('Not enough Experience Pearl Shards'); return; }
+      if (!godMode && shards < it.shards) { shopFlash('Not enough Experience Pearl Shards'); return; }
       if (!godMode) money -= it.gold;
-      shards -= it.shards;
+      if (!godMode) shards -= it.shards;
       if (it.id === 'apple') { gainHp(APPLE_HP); shopFlash('Ate an Apple'); }
       else if (it.id === 'juice') { juice++; shopFlash('Bought Apple Juice'); }
       else if (it.id === 'gapple') { eatGoldApple(); shopFlash('Ate a Golden Apple'); }
       else if (it.id === 'giant') { eatGoldApple(GIANT_GOLD_HP); shopFlash('Ate a Giant Golden Apple'); }
       else {
-        owned[it.id] = 1;
+        owned[it.id] = 1; useLv[it.id] = 1;
         saveShop();
         /* the stone bursts open, then the shopkeeper explains how Essences work */
         startUnlock(it.id);
@@ -4760,7 +4782,7 @@
       ctx.textAlign = 'left'; ctx.fillStyle = '#ffe28a';
       ctx.fillText('Gold: ' + (godMode ? '∞' : money), x0, y0 - 14);
       ctx.textAlign = 'right'; ctx.fillStyle = '#ffc2ec';
-      ctx.fillText('Pearl Shards: ' + shards, x0 + rowW, y0 - 14);
+      ctx.fillText('Pearl Shards: ' + (godMode ? '∞' : shards), x0 + rowW, y0 - 14);
       for (var i = 0; i < n; i++) {
         var it = SI[i], cx = x0 + i * (cw + gap), sel = i === shopSel, have = ESSENCES[it.id] && owned[it.id] >= 6;
         var lift = sel ? -8 : 0;
@@ -4785,7 +4807,7 @@
         ctx.fillText(itemPrice(it), cx + cw / 2, y0 + lift + ch * 0.87);
         if (ESSENCES[it.id] && owned[it.id]) {
           ctx.fillStyle = lighten(ESSENCES[it.id].color, 0.2); ctx.font = 'bold ' + Math.round(11 * cw / 150 + 1) + 'px sans-serif';
-          ctx.fillText(pctOf(it.id, owned[it.id]) + '%', cx + cw / 2, y0 + lift + ch * 0.08);
+          ctx.fillText('Level ' + owned[it.id], cx + cw / 2, y0 + lift + ch * 0.08);
         }
       }
       var cur = SI[shopSel] || SI[0], dy = y0 + ch + 34;
@@ -4817,15 +4839,16 @@
         ctx.fillRect(cx, by + 50, cw, 70);
         ctx.strokeStyle = sel ? (E ? E.color : '#a0c4ff') : '#39425a'; ctx.lineWidth = sel ? 3 : 1.5;
         ctx.strokeRect(cx, by + 50, cw, 70);
-        if (E) drawStone(cx + cw / 2, by + 74, 0.55, E.color, essUpgrades(eo[i]), 0);
+        if (E) drawStone(cx + cw / 2, by + 71, 0.5, E.color, essUpgrades(eo[i]), 0);
         ctx.fillStyle = sel ? '#ffffff' : '#a8b2c6'; ctx.font = (sel ? 'bold ' : '') + '14px sans-serif';
-        ctx.fillText(E ? E.name : 'None', cx + cw / 2, by + (E ? 102 : 85));
+        ctx.fillText(E ? E.name : 'None', cx + cw / 2, by + (E ? 99 : 85));
+        if (E) { ctx.font = 'bold 11px sans-serif'; ctx.fillStyle = sel ? E.color : '#7c8698'; ctx.fillText('Level ' + lvOf(eo[i]) + (lvOf(eo[i]) < owned[eo[i]] ? ' / ' + owned[eo[i]] : ''), cx + cw / 2, by + 112); }
       }
       var cur = ESSENCES[eo[essSel]];
       ctx.font = '14px sans-serif'; ctx.fillStyle = '#cfe0ff';
-      ctx.fillText(cur ? essDesc(eo[essSel], owned[eo[essSel]]) : 'No Essence on', W / 2, by + 145);
+      ctx.fillText(cur ? 'Level ' + lvOf(eo[essSel]) + ': ' + essDesc(eo[essSel], lvOf(eo[essSel])) : 'No Essence on', W / 2, by + 145);
       ctx.fillStyle = '#7c8698'; ctx.font = '13px sans-serif';
-      ctx.fillText('A / D or arrows to switch  -  O to close', W / 2, by + 172);
+      ctx.fillText('A / D to switch  -  W / S to change the level  -  O to close', W / 2, by + 172);
       ctx.restore();
     }
 
@@ -5553,6 +5576,12 @@
         if (c === 'KeyD' || c === 'ArrowRight') essSel = (essSel + 1) % eo.length;
         if (c === 'KeyA' || c === 'ArrowLeft' || c === 'KeyD' || c === 'ArrowRight') {
           essence = eo[essSel]; saveShop();
+          if (p.stam > maxStam()) p.stam = maxStam();
+        }
+        var se = eo[essSel];
+        if (ESSENCES[se] && (c === 'KeyW' || c === 'ArrowUp' || c === 'KeyS' || c === 'ArrowDown')) {
+          useLv[se] = Math.max(1, Math.min(owned[se], lvOf(se) + (c === 'KeyW' || c === 'ArrowUp' ? 1 : -1)));
+          saveShop();
           if (p.stam > maxStam()) p.stam = maxStam();
         }
         if (c === 'KeyO' || c === 'Enter' || c === 'Escape' || c === 'Space') essMenu = false;
