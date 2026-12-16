@@ -755,19 +755,19 @@
         cols: [[0, 2600, 620]] },
 
       /* level 61: the path splits at a mine. A 1-counter lifts you onto the
-         top of it (the way on, for now); jump past it and you're in the
-         mouth of the Fire Tunnel. */
-      { w: 3600, goal: [3470, 300], npc: [1100, 620], dirtX: 1700,
+         top of it; jump past it and you're in the Fire Tunnel. Each way
+         has its own exit door. */
+      { w: 3600, goal: [3470, 300], goal2: [3470, 620], npc: [1100, 620], dirtX: 1700,
         talk: ['The path splits here', 'You can go through the Fire Tunnel, where difficulty is extreme',
                'Or, you can go on top of it, where Fire Soldiers stand guard, but its not that bad',
                'But it is a way longer path', 'Of course, there are Fire Soldiers in the Tunnel, of course...'],
         cols: [[0, 1500, 620], [1700, 1900, 620]],
         counters: [[1500, 200, 620, 300, 1]],
         blocks: [[1700, 300, 1900, 170, false, true]],
-        mine: [1700, 470, 2300] }
+        mine: [1700, 470, 3600] }
     ];
 
-    var level = 0, goal = null, solids = [], spikes = [];
+    var level = 0, goal = null, goal2 = null, solids = [], spikes = [];
 
     /* teeth tiled across the slab's whole width, no bare strip at the ends */
     function addTeeth(x, w, y, down) {
@@ -823,7 +823,8 @@
       var BK = L.blocks || [];
       for (i = 0; i < BK.length; i++) solids.push({ x: BK[i][0], y: BK[i][1], w: BK[i][2], h: BK[i][3], ceil: !!BK[i][4], rock: !!BK[i][5] });
       /* a mine: boarded up at the far end (it draws itself) */
-      if (L.mine) solids.push({ x: L.mine[2], y: L.mine[1], w: 50, h: 620 - L.mine[1], board: true });
+      if (L.mine && L.mine[2] < L.w) solids.push({ x: L.mine[2], y: L.mine[1], w: 50, h: 620 - L.mine[1], board: true });
+      goal2 = L.goal2 ? { x: L.goal2[0] - 22, y: L.goal2[1] - 84, w: 44, h: 84 } : null;
       /* moving platforms: [x0, x1, y, w, period] slide back and forth between x0 and x1 */
       movers = [];
       var MV = L.movers || [];
@@ -1856,6 +1857,7 @@
 
     function touchingGoal() {
       if (secretOpen && secretDoor && overlaps(p.x, p.y, secretDoor)) return true;
+      if (goal2 && doorOpen() && overlaps(p.x, p.y, goal2)) return true;
       return !!goal && doorOpen() && overlaps(p.x, p.y, goal);
     }
 
@@ -3796,7 +3798,7 @@
       ctx.beginPath(); ctx.moveTo(x0, fl - 7); ctx.lineTo(x1, fl - 7); ctx.stroke();
       /* timber frames: the mouth, then one every so often */
       for (i = x0; i < x1 - 20; i += 200) {
-        var mouth = i === x0, pw = mouth ? 16 : 11, a = mouth ? 1 : Math.max(0.25, 1 - (i - x0) / 500);
+        var mouth = i === x0, pw = mouth ? 16 : 11, a = mouth ? 1 : 0.6;
         ctx.globalAlpha = a;
         ctx.fillStyle = '#6b4523'; ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 2;
         var px = mouth ? i : i + 4;
@@ -3807,21 +3809,24 @@
         ctx.beginPath(); ctx.moveTo(px + pw * 0.5, roof + 20); ctx.lineTo(px + pw * 0.4, fl - 10); ctx.stroke();
       }
       ctx.globalAlpha = 1;
-      /* boards nailed across the far end */
+      /* boards nailed across the far end (if it's blocked) */
       ctx.fillStyle = '#7a5229'; ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 2;
-      for (i = 0; i < 4; i++) {
+      for (i = 0; i < 4 && x1 < WORLD_W; i++) {
         ctx.save(); ctx.translate(x1 + 25, roof + 30 + i * 34); ctx.rotate((i % 2 ? -1 : 1) * 0.12);
         ctx.fillRect(-46, -8, 92, 16); ctx.strokeRect(-46, -8, 92, 16); ctx.restore();
       }
       /* lantern hanging at the mouth */
-      var lx = x0 + 78, ly = roof + 16 + 34, fl2 = 0.85 + 0.15 * Math.sin(T * 7) * Math.sin(T * 3.1);
-      ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(lx, roof + 16); ctx.lineTo(lx, ly - 10); ctx.stroke();
-      var lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 110);
-      lg.addColorStop(0, 'rgba(255,170,70,' + 0.32 * fl2 + ')'); lg.addColorStop(1, 'rgba(255,140,40,0)');
-      ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, 110, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffcf7a'; ctx.fillRect(lx - 5, ly - 8, 10, 14);
-      ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 2; ctx.strokeRect(lx - 6, ly - 9, 12, 16);
+      /* lanterns hanging from the supports, the whole way along */
+      for (var lxx = x0 + 78; lxx < x1 - 60; lxx += 600) {
+        var lx = lxx, ly = roof + 16 + 34, fl2 = 0.85 + 0.15 * Math.sin(T * 7 + lxx) * Math.sin(T * 3.1 + lxx);
+        ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(lx, roof + 12); ctx.lineTo(lx, ly - 10); ctx.stroke();
+        var lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 110);
+        lg.addColorStop(0, 'rgba(255,170,70,' + 0.32 * fl2 + ')'); lg.addColorStop(1, 'rgba(255,140,40,0)');
+        ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, 110, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffcf7a'; ctx.fillRect(lx - 5, ly - 8, 10, 14);
+        ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 2; ctx.strokeRect(lx - 6, ly - 9, 12, 16);
+      }
       ctx.restore();
     }
 
@@ -3881,6 +3886,7 @@
 
       /* the exit door (red with a padlock while it's locked) */
       if (goal) drawDoor(goal, doorOpen());
+      if (goal2) drawDoor(goal2, doorOpen());
       if (secretOpen && secretDoor) drawDoor(secretDoor, true);
 
       /* the pedestal, and the sword glowing on it until you take it */
@@ -4874,16 +4880,16 @@
       ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px sans-serif';
       ctx.fillText(cur.name, W / 2, dy);
       ctx.fillStyle = '#cfe0ff'; ctx.font = '16px sans-serif';
-      ctx.fillText(itemDesc(cur), W / 2, dy + 28);
+      var dl = fillWrapped(itemDesc(cur), W / 2, dy + 28, W - 48, 20);
       ctx.fillStyle = shopMsgT > 0 ? '#7bffb2' : '#7c8698'; ctx.font = (shopMsgT > 0 ? 'bold ' : '') + '14px sans-serif';
-      ctx.fillText(shopMsgT > 0 ? shopMsg : 'A / D or arrows to choose  -  Enter or I to buy / upgrade  -  P or Esc to close', W / 2, dy + 62);
+      fillWrapped(shopMsgT > 0 ? shopMsg : 'A / D or arrows to choose  -  Enter or I to buy / upgrade  -  P or Esc to close', W / 2, dy + 42 + dl * 20, W - 48, 18);
       ctx.restore();
     }
 
     /* the Essence switcher (O): A / D to pick, O to close */
     function drawEssMenu() {
       var W = canvas.width / dpr, H = canvas.height / dpr, eo = essOptions();
-      var cw = 150, gap = 14, bw = Math.min(W - 32, eo.length * (cw + gap) + gap + 20), bh = 190, bx = (W - bw) / 2, by = H * 0.3;
+      var cw = 150, gap = 14, bw = Math.min(W - 32, Math.max(560, eo.length * (cw + gap) + gap + 20)), bh = 206, bx = (W - bw) / 2, by = H * 0.3;
       dimScreen();
       ctx.save();
       ctx.fillStyle = 'rgba(8,12,32,0.94)'; ctx.strokeStyle = '#a0c4ff'; ctx.lineWidth = 3;
@@ -4905,9 +4911,9 @@
       }
       var cur = ESSENCES[eo[essSel]];
       ctx.font = '14px sans-serif'; ctx.fillStyle = '#cfe0ff';
-      ctx.fillText(cur ? 'Level ' + lvOf(eo[essSel]) + ': ' + essDesc(eo[essSel], lvOf(eo[essSel])) : 'No Essence on', W / 2, by + 145);
+      fillWrapped(cur ? 'Level ' + lvOf(eo[essSel]) + ': ' + essDesc(eo[essSel], lvOf(eo[essSel])) : 'No Essence on', W / 2, by + 140, bw - 30, 18);
       ctx.fillStyle = '#7c8698'; ctx.font = '13px sans-serif';
-      ctx.fillText('A / D to switch  -  W / S to change the level  -  O to close', W / 2, by + 172);
+      fillWrapped('A / D to switch  -  W / S to change the level  -  O to close', W / 2, by + 184, bw - 30, 16);
       ctx.restore();
     }
 
@@ -5315,28 +5321,52 @@
     }
 
     /* the dialogue box along the bottom of the screen */
+    /* split text into lines that fit maxW (in the current font) */
+    function wrapLines(text, maxW) {
+      var words = String(text).split(' '), out = [], cur = '';
+      for (var i = 0; i < words.length; i++) {
+        var t = cur ? cur + ' ' + words[i] : words[i];
+        if (cur && ctx.measureText(t).width > maxW) { out.push(cur); cur = words[i]; } else cur = t;
+      }
+      out.push(cur);
+      return out;
+    }
+    /* centered text that wraps instead of running off */
+    function fillWrapped(text, x, y, maxW, lh) {
+      var ls = wrapLines(text, maxW);
+      for (var i = 0; i < ls.length; i++) ctx.fillText(ls[i], x, y + i * lh);
+      return ls.length;
+    }
     function drawTalkBox() {
       var W = canvas.width / dpr, H = canvas.height / dpr;
-      var bw = Math.min(720, W - 32), bh = 96, bx = (W - bw) / 2, by = H - bh - 24;
+      var bw = Math.min(720, W - 32), bx = (W - bw) / 2;
       ctx.save();
+      var full = talk.lines[talk.i], fs = 24, wl;
+      for (;;) { ctx.font = 'bold ' + fs + 'px sans-serif'; wl = wrapLines(full, bw - 70); if (wl.length <= 3 || fs <= 14) break; fs -= 2; }
+      var lh = fs * 1.3, bh = Math.max(96, wl.length * lh + 44), by = H - bh - 24;
       ctx.fillStyle = 'rgba(8,12,32,0.92)';
       var tc = talk.color || '#4fe08f';
       ctx.strokeStyle = tc; ctx.lineWidth = 3;
       ctx.shadowColor = tc; ctx.shadowBlur = 12;
       ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx, by, bw, bh);
       ctx.shadowBlur = 0;
-      var line = talk.lines[talk.i].slice(0, Math.floor(talk.shown));
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 24px sans-serif';
+      var shown = Math.floor(talk.shown), shake = talk.lines === GIFT_LINES && talk.i === GIFT_LINES.length - 1;
+      ctx.fillStyle = shake ? '#ffd23a' : '#ffffff';
+      ctx.font = 'bold ' + fs + 'px sans-serif';
       ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      if (talk.lines === GIFT_LINES && talk.i === GIFT_LINES.length - 1) {
-        /* shaking with excitement: every letter jitters */
-        ctx.fillStyle = '#ffd23a';
-        for (var ci = 0, cx = bx + 24; ci < line.length; ci++) {
-          ctx.fillText(line[ci], cx + (Math.random() - 0.5) * 5, by + bh / 2 + (Math.random() - 0.5) * 5);
-          cx += ctx.measureText(line[ci]).width;
-        }
-      } else ctx.fillText(line, bx + 24, by + bh / 2);
+      var ty0 = by + bh / 2 - (wl.length - 1) * lh / 2;
+      for (var li = 0, used = 0; li < wl.length; li++) {
+        var part = wl[li].slice(0, Math.max(0, shown - used)), ly = ty0 + li * lh;
+        used += wl[li].length + 1;
+        if (!part) break;
+        if (shake) {
+          /* shaking with excitement: every letter jitters */
+          for (var ci = 0, cx = bx + 24; ci < part.length; ci++) {
+            ctx.fillText(part[ci], cx + (Math.random() - 0.5) * 5, ly + (Math.random() - 0.5) * 5);
+            cx += ctx.measureText(part[ci]).width;
+          }
+        } else ctx.fillText(part, bx + 24, ly);
+      }
       if (talk.shown >= talk.lines[talk.i].length && Math.floor(T * 2.5) % 2 === 0) {
         ctx.fillStyle = '#4fe08f';
         ctx.beginPath();
