@@ -2294,7 +2294,7 @@
         enemies.push(makeEnemy(L.bladesAt[i][0], L.bladesAt[i][1], true, false, 'blade'));
       if (L.fires) for (i = 0; i < L.fires.length; i++) {
         var fs = makeEnemy(L.fires[i][0], L.fires[i][1], false, false, 'fire');
-        fs.mode = 'fight'; fs.shootCool = 1.0 + i * 0.35; fs.ball = null; fs.throwT = 0;
+        fs.mode = 'fight'; fs.shootCool = 1.0 + i * 0.35; fs.ball = null; fs.throwT = 0; fs.hp = fs.maxHp = FIRE_HP;
         enemies.push(fs);
       }
       if (L.lasers) for (i = 0; i < L.lasers.length; i++) {
@@ -2507,7 +2507,11 @@
         if (!e.hitDone && alive && e.actT >= A.wind && e.actT < A.wind + A.active) {
           var top = (e.act === 'punch' && e.high) ? 165 : A.top;
           var hb = { x: e.face > 0 ? e.x : e.x - A.reach, y: e.y - top, w: A.reach, h: top - A.bot };
-          if (boxesTouch(hb, bodyBox(p.x, p.y))) { e.hitDone = true; hurtPlayer(A.dmg, e.face); }
+          if (boxesTouch(hb, bodyBox(p.x, p.y))) {
+            e.hitDone = true;
+            var hp0 = p.hp; hurtPlayer(A.dmg, e.face);
+            if (e.kind === 'fire') { igniteFrom(e); if (p.hp < hp0) fireHeal(e); }
+          }
         }
         if (e.actT >= A.wind + A.active + A.rec) { e.act = 'idle'; e.cool = 0.35 + Math.random() * 0.35; }
       } else if (e.kind === 'laser') {
@@ -2914,6 +2918,7 @@
       return { lean: 0.04, tilt: -0.04, lt: 0.32, ls: -0.12, rt: -0.28, rs: -0.4,
                lu: 0.12, lf: 0.4, ru: ru, rf: rf };
     }
+    var FIRE_HP = 150, FIRE_HEAL = 25;
     var fireballs = [], FIRE_DMG = 10, FIRE_SPEED = 470, BURN_DPS = 3, FIRE_COLOR = '#ffd447';
     function heldBall(e) {
       var J = e.J;
@@ -2947,7 +2952,22 @@
       if (!p.burn) { p.burn = true; p.burnT = 0; hint.innerHTML = "You're on fire! Get in the <b>water</b> to cool down"; hint.classList.add('show'); hintT = 3.5; }
       if (p.hp <= 0) die();
     }
+    function igniteFrom(e) {
+      if (p.dead || godMode || p.burn) return;
+      p.burn = true; p.burnT = 0;
+      hint.innerHTML = "You're on fire! Get in the <b>water</b> to cool down"; hint.classList.add('show'); hintT = 3.5;
+    }
+    /* every hit he lands on you heals him */
+    function fireHeal(e) {
+      e.hp = Math.min(e.maxHp, e.hp + FIRE_HEAL);
+      burst(e.x, e.y - 70, 10, ['#7bffb2', '#ffd447'], 160);
+    }
     function updateFireballs(dt) {
+      /* touching a Fire Soldier sets you on fire */
+      if (!p.dead && !p.burn) for (var fi = 0; fi < enemies.length; fi++) {
+        var fe = enemies[fi];
+        if (fe.kind === 'fire' && !fe.dead && Math.abs(fe.x - p.x) < PW + 6 && p.y > fe.y - PH - 10 && p.y - PH < fe.y) igniteFrom(fe);
+      }
       for (var i = fireballs.length - 1; i >= 0; i--) {
         var b = fireballs[i], e = b.owner, gone = false, j;
         b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt;
@@ -2958,7 +2978,7 @@
         }
         if (!gone && inWater(b.x, b.y)) { gone = true; burst(b.x, b.y, 10, ['#9ad8ff', '#ffffff'], 200); }
         if (!gone && !p.dead && b.x > p.x - PW / 2 - 10 && b.x < p.x + PW / 2 + 10 && b.y > p.y - PH - 8 && b.y < p.y + 6) {
-          gone = true; setOnFire(b);
+          gone = true; var hb0 = p.hp; setOnFire(b); if (p.hp < hb0 && !e.dead) fireHeal(e);
         }
         if (gone) {
           burst(b.x, b.y, 12, ['#ffd447', '#ff7a1a', '#ffffff'], 260);
@@ -2984,22 +3004,48 @@
         }
       }
     }
-    function drawFireball(x, y, r, a) {
+    /* a fireball: a ball of flame with its fire streaming out behind it
+       (straight up while he's holding it) - flames, not a flat yellow ball */
+    function drawFireball(x, y, r, a, vx, vy, seed) {
+      var ang = (vx || vy) ? Math.atan2(vy, vx) + Math.PI / 2 : 0;   /* the flame points away from where it's going */
       ctx.save();
+      ctx.translate(x, y); ctx.rotate(ang);
       ctx.globalCompositeOperation = 'lighter';
-      var g = ctx.createRadialGradient(x, y, 1, x, y, r * 2.4);
-      g.addColorStop(0, 'rgba(255,200,80,' + 0.5 * a + ')'); g.addColorStop(1, 'rgba(255,90,20,0)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, Math.PI * 2); ctx.fill();
+      var g = ctx.createRadialGradient(0, 0, 1, 0, 0, r * 2.6);
+      g.addColorStop(0, 'rgba(255,150,40,' + 0.35 * a + ')'); g.addColorStop(1, 'rgba(255,70,10,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r * 2.6, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      drawFlame(x, y + r * 0.6, r * 1.6, r * 2.6, '#ff6a1a', 0.9 * a, x * 0.01);
       ctx.save();
-      var c = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r);
-      c.addColorStop(0, '#ffffff'); c.addColorStop(0.45, '#ffe27a'); c.addColorStop(1, '#ff7a1a');
-      ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.translate(x, y); ctx.rotate(ang);
+      /* the body of flame wrapped round the ball, and the long trail */
+      var mv = vx || vy;
+      drawFlame(0, r * 1.1, r * 3.4, r * (mv ? 5.2 : 3.6), '#ff4a10', a, seed || 0);
+      drawFlame(0, r * 0.7, r * 2.4, r * (mv ? 3.6 : 2.6), '#ff8a1f', a * 0.9, (seed || 0) + 3);
+      /* the hot heart of it, soft-edged and flickering */
+      var fl = 0.9 + 0.1 * Math.sin(T * 23 + (seed || 0) * 7);
+      var c = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.15 * fl);
+      c.addColorStop(0, 'rgba(255,255,235,' + a + ')'); c.addColorStop(0.35, 'rgba(255,214,110,' + 0.9 * a + ')');
+      c.addColorStop(0.75, 'rgba(255,110,25,' + 0.6 * a + ')'); c.addColorStop(1, 'rgba(255,60,10,0)');
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0, 0, r * 1.15 * fl, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
     function drawFireballs() {
-      for (var i = 0; i < fireballs.length; i++) drawFireball(fireballs[i].x, fireballs[i].y, 9, 1);
+      for (var i = 0; i < fireballs.length; i++) { var b = fireballs[i]; drawFireball(b.x, b.y, 11, 1, b.vx, b.vy, b.owner.x * 0.01); }
+    }
+    /* you're on fire: real flames licking up from the edges of the screen */
+    function drawEdgeFire() {
+      var W = canvas.width / dpr, H = canvas.height / dpr, x, k = 0;
+      var vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.38, W / 2, H / 2, Math.max(W, H) * 0.7);
+      vg.addColorStop(0, 'rgba(255,90,20,0)'); vg.addColorStop(1, 'rgba(255,90,20,' + (0.22 + 0.05 * Math.sin(T * 6)) + ')');
+      ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      /* along the bottom, rising up */
+      for (x = 0; x < W + 40; x += 46, k++) drawFlame(x, H + 6, 54, 52 + 20 * Math.sin(k * 1.7), '#ff5a14', 0.7, k * 1.3);
+      /* up both sides, pointing in */
+      for (var y = 0; y < H + 40; y += 50, k++) {
+        ctx.save(); ctx.translate(-6, y); ctx.rotate(Math.PI / 2); drawFlame(0, 0, 50, 46 + 18 * Math.sin(k * 2.1), '#ff5a14', 0.65, k * 1.3); ctx.restore();
+        ctx.save(); ctx.translate(W + 6, y); ctx.rotate(-Math.PI / 2); drawFlame(0, 0, 50, 46 + 18 * Math.sin(k * 1.3), '#ff5a14', 0.65, k * 0.7); ctx.restore();
+      }
     }
     /* water in the ponds: drawn over you, so you're standing in it */
     function drawWater() {
@@ -3025,7 +3071,7 @@
     }
     /* the Fire Soldier: the fireball floats over his hand while he has it */
     function drawFireBits(e) {
-      if (!e.ball) { var hb = heldBall(e); drawFireball(hb.x, hb.y, 8, 0.95); }
+      if (!e.ball) { var hb = heldBall(e); drawFireball(hb.x, hb.y - 3, 9, 0.95, 0, 0, e.x * 0.01); }
     }
 
     function throwStar(e) {
@@ -4693,8 +4739,8 @@
           ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = ag;
           ctx.beginPath(); ctx.arc(gx, gy, 48, 0, Math.PI * 2); ctx.fill(); ctx.restore();
         }
-        if (eu >= 5) drawBodyFire(joints, ehex);
-        if (p.burn) drawBodyFire(joints, '#ff6a1a');
+        if (p.burn) { drawBodyFire(joints, '#ff7a1a'); drawBodyFire(joints, '#ff5a14'); }   /* being on fire shows instead of the Essence's fire */
+        else if (eu >= 5) drawBodyFire(joints, ehex);
         drawFigure(joints, blink ? 0.35 : 1);
         if (p.hasSword) drawHeldSword();
       }
@@ -4723,6 +4769,7 @@
         ctx.fillStyle = vg;
         ctx.fillRect(0, 0, vw2, vh2);
       }
+      if (p.burn && !p.dead && state === 'play') drawEdgeFire();
       if (talk) drawTalkBox();
       if (state !== 'menu') { drawHpBar(HP_X, HP_Y, p.hp); drawStamBar(36, 48, p.stam); drawMoney(36, 72); drawPearlCount(36, 96); drawJuiceCount(36, 120); }
       if (state === 'play' && p.dead && p.juiceT > 0) drawRevive();
@@ -5854,6 +5901,7 @@
       var e = enemies[i];
       if (e.dead || !e.J) continue;
       if (e.kind === 'boss') { drawBoss(e); continue; }
+      if (e.kind === 'fire') { drawBodyFire(e.J, '#ff7a1a'); drawBodyFire(e.J, '#ff5a14'); }
       drawFigure(e.J, 1, e.flash > 0 ? '#ffffff' : e.kind === 'ninja' ? NINJA_COLOR : e.kind === 'fire' ? FIRE_COLOR : RED);
       if (e.kind === 'ninja') drawNinjaBits(e);
       if (e.kind === 'fire') drawFireBits(e);
