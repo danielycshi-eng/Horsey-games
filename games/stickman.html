@@ -2552,12 +2552,39 @@
       return true;
     }
     /* jump to a platform (not the ground), preferring one he can see you from */
+    /* only land on things that stay put (not moving platforms, counters or boxes) */
+    function steadyGround(x, y) {
+      for (var i = 0; i < solids.length; i++) {
+        var s = solids[i];
+        if (x > s.x && x < s.x + s.w && Math.abs(s.y - y) < 1) return !(s.mover || s.counter || s.crate);
+      }
+      return false;
+    }
+    /* trace the jump jumpTo would make and make sure nothing's in the way */
+    function arcClear(e, tx, ty) {
+      var top = Math.min(e.y, ty), x0 = Math.min(e.x, tx) - 16, x1 = Math.max(e.x, tx) + 16, i;
+      for (i = 0; i < solids.length; i++) { var c = solids[i]; if (c.col && c.x < x1 && c.x + c.w > x0 && c.y < top) top = c.y; }
+      var apex = Math.min(top - 50, e.y);
+      if (e.y - apex > 330) return false;
+      var vy0 = -Math.sqrt(2 * G * (e.y - apex)), t = -vy0 / G + Math.sqrt(2 * Math.max(0, ty - apex) / G);
+      var vx = (tx - e.x) / t;
+      if (Math.abs(vx) > 720) return false;
+      for (var k = 1; k < 40; k++) {
+        var tau = t * k / 40, x = e.x + vx * tau, y = e.y + vy0 * tau + 0.5 * G * tau * tau;
+        for (i = 0; i < solids.length; i++) {
+          var s = solids[i];
+          if (x + PW / 2 > s.x && x - PW / 2 < s.x + s.w && y - 2 > s.y && y - PH < s.y + s.h) return false;
+        }
+      }
+      return true;
+    }
     function laserHop(e) {
       var good = [], ok = [];
       for (var d = 200; d <= 600; d += 40) for (var sd = -1; sd <= 1; sd += 2) {
         var tx = e.x + sd * d, ty = surfaceY(tx, -1e4);
         if (ty >= 600 || ty < e.y - 250) continue;
         if (surfaceY(tx - 26, -1e4) !== ty || surfaceY(tx + 26, -1e4) !== ty) continue;
+        if (!steadyGround(tx, ty) || !arcClear(e, tx, ty)) continue;   /* no hops he'd miss */
         (canSee(tx, ty - 70) ? good : ok).push([tx, ty]);
       }
       var list = good.length ? good : ok;
