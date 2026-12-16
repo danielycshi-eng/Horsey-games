@@ -745,7 +745,14 @@
         plats: [[1634, 120, 470], [3544, 120, 470], [4159, 120, 320]],
         ninjas: [[3273, 600], [6620, 620], [7148, 560], [8637, 380]],
         lasers: [[1824, 640], [3764, 640], [4409, 490]],
-        archers: [[4933, 570]] }
+        archers: [[4933, 570]] },
+
+      /* level 60: the shop again - new items. Then he warns you about the boss base. */
+      { w: 2600, goal: [2470, 620], shop: [1300, 620], shopOpens: true, newItems: true,
+        shopHello: ['New Items have been added to the shop!!!'],
+        shopBye: ['As you might have known, we are very close to the Boss Base', 'His name is Lavaish',
+                  'As the name suggests, it is very hot around here', 'I would very much recommend you... cool down'],
+        cols: [[0, 2600, 620]] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -846,7 +853,7 @@
       /* the Big Apple: you can't just walk into it - cut it with your sword and it's +100 (never gold) */
       bigApple = L.bigApple ? { x: L.bigApple[0], y: L.bigApple[1], eaten: false } : null;
       /* the Giant Golden Apple: cut it like the Big Apple - full health plus 150 gold (250) */
-      shop = L.shop ? { x: L.shop[0], y: L.shop[1], armed: true, J: null } : null;
+      shop = L.shop ? { x: L.shop[0], y: L.shop[1], J: null, bye: L.shopBye || null } : null;
       shopOpen = false; essMenu = false;
       giantGold = L.giantGold ? { x: L.giantGold[0], y: L.giantGold[1], eaten: false, hidden: !!L.giftLines } : null;
       /* floating platforms (no spikes) */
@@ -2077,10 +2084,12 @@
     function hurtPlayer(dmg, dir) {
       if (p.dead || p.inv > 0 || godMode) return;   /* immune: no damage, no knockback */
       dmg *= 1 - essPct('iron');
+      dmg *= 1 + essPct('fire') + essPct('stability');
       if (p.hp - dmg <= 0) p.byEnemy = true;   /* killed by an enemy: Apple Juice can bring you back */
       loseHp(dmg);
       p.inv = 0.6; p.stun = 0.22;
-      p.vx = dir * 330; p.vy = -260; p.onGround = false;
+      var kb = 1 - essPct('stability');
+      p.vx = dir * 330 * kb; p.vy = -260 * kb; p.onGround = false;
       p.dashT = 0; p.swingT = 0; p.squat = 0;
       burst(p.x, p.y - 60, 10, ['#ffffff', ORANGE], 300);
       cam.shake = Math.max(cam.shake, dmg >= 10 ? 7 : 4);
@@ -2837,7 +2846,7 @@
       return had;
     }
     function makePearl(x, y, vy, id) {
-      return { x: x, y: y, vx: 0, vy: vy, got: false, t: 0, id: id, old: !!pearlsHad()[id] };
+      return { x: x, y: y, vx: 0, vy: vy, got: false, t: 0, id: id, old: id ? !!pearlsHad()[id] : false };
     }
     function dropPearl(x, y) {
       pearls.push(makePearl(x, y, -380, 'L' + level + '_drop'));
@@ -2859,7 +2868,8 @@
             hint.innerHTML = 'Already collected'; hint.classList.add('show'); hintT = 2;
             continue;
           }
-          try { var had = pearlsHad(), list = []; had[pr.id] = 1; for (var hk in had) if (had.hasOwnProperty(hk)) list.push(hk); localStorage.setItem('stickman_pearl_ids', list.join(',')); } catch (err) {}
+          xpSince = 0;
+          if (pr.id) try { var had = pearlsHad(), list = []; had[pr.id] = 1; for (var hk in had) if (had.hasOwnProperty(hk)) list.push(hk); localStorage.setItem('stickman_pearl_ids', list.join(',')); } catch (err) {}
           var n = 0;
           try { n = parseInt(localStorage.getItem('stickman_pearls') || '0', 10) || 0; localStorage.setItem('stickman_pearls', String(n + 1)); } catch (err) {}
           pearlCount = n + 1; pearlPop = 1;
@@ -2890,8 +2900,10 @@
     var money = 0, xp = 0, levelXp = 0, moneyPop = 0;
     try { money = parseInt(localStorage.getItem('stickman_money') || '0', 10) || 0; } catch (err) {}
     try { xp = parseInt(localStorage.getItem('stickman_xp') || '0', 10) || 0; } catch (err) {}
+    var xpSince = 0;
+    try { xpSince = parseInt(localStorage.getItem('stickman_xp_since') || '0', 10) || 0; } catch (err) {}
     function saveMoneyXp() {
-      try { localStorage.setItem('stickman_money', String(money)); localStorage.setItem('stickman_xp', String(xp)); } catch (err) {}
+      try { localStorage.setItem('stickman_money', String(money)); localStorage.setItem('stickman_xp', String(xp)); localStorage.setItem('stickman_xp_since', String(xpSince)); } catch (err) {}
     }
     /* ---- the shop ---- */
     var juice = 0, shards = -1, owned = {}, shop = null, shopOpen = false, shopSel = 0, shopMsg = '', shopMsgT = 0;
@@ -2924,25 +2936,37 @@
     var ESSENCES = {
       iron: { name: 'Iron Essence', color: '#c3cede' },
       energy: { name: 'Energy Essence', color: '#ffd23a' },
-      greed: { name: 'Greed Essence', color: '#4fe08f' }
+      greed: { name: 'Greed Essence', color: '#4fe08f' },
+      fire: { name: 'Fire Essence', color: '#ff3b2f', up: [500, 1000, 1500, 2000, 2500] },
+      stability: { name: 'Stability Essence', color: '#8f8b84', up: [500, 1000, 1500, 2000, 2500] }
     };
+    function upCost(id, lv) { return (ESSENCES[id].up || ESS_UP)[lv - 1]; }
     function essDesc(id, lv) {
       var P = pctOf(id, Math.max(1, lv)) + '%';
       if (id === 'iron') return 'Take ' + P + ' less damage, but deal ' + P + ' less damage';
       if (id === 'energy') return 'Endurance bar ' + P + ' bigger, but you move ' + P + ' slower';
+      if (id === 'fire') return P + ' less damage from fire, but ' + P + ' more damage from enemies';
+      if (id === 'stability') return P + ' less knockback from enemies, but ' + P + ' more damage from enemies';
       return P + ' more Gold from drops, but ' + P + ' less XP';
     }
     function pctOf(id, lv) { return ESS_PCT[lv]; }
     function essPct(id) { return essence === id && owned[id] ? pctOf(id, owned[id]) / 100 : 0; }
     function essUpgrades(id) { return Math.max(0, (owned[id] || 0) - 1); }
     var SHOP_ITEMS = [
+      { id: 'apple', name: 'Apple', gold: 150, shards: 0, desc: 'Same as an apple - eaten right away', later: true },
       { id: 'juice', name: 'Apple Juice', gold: 500, shards: 0, desc: 'Juice pressed from giant apples, revives you when you die to enemies' },
       { id: 'gapple', name: 'Golden Apple', gold: 750, shards: 0, desc: 'Same as a regular golden apple - eaten right away' },
       { id: 'giant', name: 'Giant Golden Apple', gold: 2500, shards: 0, desc: 'Full health plus 150 extra - eaten right away' },
       { id: 'iron', name: 'Iron Essence', gold: 1000, shards: 1 },
       { id: 'energy', name: 'Energy Essence', gold: 1000, shards: 1 },
-      { id: 'greed', name: 'Greed Essence', gold: 1000, shards: 1 }
+      { id: 'greed', name: 'Greed Essence', gold: 1000, shards: 1 },
+      { id: 'fire', name: 'Fire Essence', gold: 2500, shards: 2, later: true },
+      { id: 'stability', name: 'Stability Essence', gold: 2500, shards: 2, later: true }
     ];
+    /* the second lot of items shows up once you've been to the second shop */
+    var shop2 = false;
+    try { shop2 = localStorage.getItem('stickman_shop2') === '1'; } catch (err) {}
+    function shopItems() { var l = []; for (var i = 0; i < SHOP_ITEMS.length; i++) if (shop2 || !SHOP_ITEMS[i].later) l.push(SHOP_ITEMS[i]); return l; }
     function itemDesc(it) {
       if (!ESSENCES[it.id]) return it.desc;
       var lv = owned[it.id] || 0;
@@ -2953,7 +2977,7 @@
     function itemPrice(it) {
       if (!ESSENCES[it.id] || !owned[it.id]) return it.gold + ' Gold' + (it.shards ? ' + ' + it.shards + ' Shard' : '');
       if (owned[it.id] >= 6) return 'MAX';
-      return 'Upgrade: ' + ESS_UP[owned[it.id] - 1] + ' Gold';
+      return 'Upgrade: ' + upCost(it.id, owned[it.id]) + ' Gold';
     }
     var unlockAnim = null;
     function startUnlock(id) {
@@ -2993,7 +3017,7 @@
         /* upgrade */
         var lv = owned[it.id];
         if (lv >= 6) { shopFlash('Already at the max'); return; }
-        var cost = ESS_UP[lv - 1];
+        var cost = upCost(it.id, lv);
         if (!godMode && money < cost) { shopFlash('Not enough Gold'); return; }
         if (!godMode) money -= cost;
         owned[it.id] = lv + 1;
@@ -3006,7 +3030,8 @@
       if (shards < it.shards) { shopFlash('Not enough Experience Pearl Shards'); return; }
       if (!godMode) money -= it.gold;
       shards -= it.shards;
-      if (it.id === 'juice') { juice++; shopFlash('Bought Apple Juice'); }
+      if (it.id === 'apple') { gainHp(APPLE_HP); shopFlash('Ate an Apple'); }
+      else if (it.id === 'juice') { juice++; shopFlash('Bought Apple Juice'); }
       else if (it.id === 'gapple') { eatGoldApple(); shopFlash('Ate a Golden Apple'); }
       else if (it.id === 'giant') { eatGoldApple(GIANT_GOLD_HP); shopFlash('Ate a Giant Golden Apple'); }
       else {
@@ -3030,15 +3055,21 @@
     var SHOP_HELLO = ['Welcome to my shop!', 'You can press P any time to open it, wherever you are.'];
     function updateShop(dt) {
       if (shopMsgT > 0) shopMsgT -= dt;
-      if (shop && shop.openAfter && !talk) { shop.openAfter = false; shopOpen = true; shopSel = 0; keys = {}; }
-      if (!shop || p.dead || talk) return;
-      var near = Math.abs(p.x - shop.x) < 90 && Math.abs(p.y - shop.y) < 10 && p.onGround;
-      if (near && shop.armed) {
-        shop.armed = false; keys = {}; p.vx = 0;
-        if (!shop.told) { shop.told = true; shop.openAfter = true; startTalk(SHOP_HELLO); return; }
-        shopOpen = true; shopSel = 0;
+      if (shop && shop.openAfter && !talk) {
+        shop.openAfter = false; shopOpen = true; shopSel = 0; keys = {};
+        if (shop.newItems) { shop2 = true; try { localStorage.setItem('stickman_shop2', '1'); } catch (err) {} }
       }
-      if (!near) shop.armed = true;
+      /* closed the shop he opened for you: he has something to say */
+      if (shop && shop.bye && shop.byeArmed && !shopOpen && !talk && !unlockAnim) { shop.byeArmed = false; startTalk(shop.bye); }
+      if (!shop || p.dead || talk) return;
+      /* walking up to him: he talks (the shop itself opens with P) */
+      var near = Math.abs(p.x - shop.x) < 90 && Math.abs(p.y - shop.y) < 10 && p.onGround;
+      if (near && !shop.told) {
+        shop.told = true; keys = {}; p.vx = 0;
+        var LS = LEVELS[level];
+        if (LS.shopOpens) { shop.openAfter = true; shop.newItems = !!LS.newItems; shop.byeArmed = !!shop.bye; }
+        startTalk(LS.shopHello || SHOP_HELLO);
+      }
     }
     function reviveJuice() {
       juice--; saveShop();
@@ -3056,6 +3087,9 @@
         var gp = essPct('greed');
         if (gp) rw = [Math.floor(rw[0] * (1 - gp)), Math.floor(rw[1] * (1 + gp))];
         xp += rw[0]; money += rw[1]; moneyPop = 1;
+        /* (secret) after 100 XP since your last pearl, each kill has a 1% chance to drop one */
+        xpSince += rw[0];
+        if (xpSince >= 100 && Math.random() < 0.01) pearls.push(makePearl(e.x, e.y - 80, -380, null));
         saveMoneyXp();
       }
       e.dead = true;
@@ -4496,6 +4530,7 @@
     }
     function drawShopPicture(id, x, y, s) {
       if (id === 'juice') drawJuiceCan(x, y, 2.6 * s);
+      else if (id === 'apple') { ctx.save(); ctx.translate(x, y + 26 * s); ctx.scale(0.8 * s, 0.8 * s); drawAppleAt(0, 0, 26, false); ctx.restore(); }
       else if (id === 'gapple' || id === 'giant') {
         ctx.save(); ctx.translate(x, y + 26 * s); var k = (id === 'giant' ? 1.25 : 0.8) * s; ctx.scale(k, k);
         drawAppleAt(0, 0, 26, true); ctx.restore();
@@ -4713,7 +4748,7 @@
     }
     /* the shop: a row of cards with pictures, the chosen one's description underneath */
     function drawShopUI() {
-      var W = canvas.width / dpr, H = canvas.height / dpr, n = SHOP_ITEMS.length;
+      var W = canvas.width / dpr, H = canvas.height / dpr, SI = shopItems(), n = SI.length;
       dimScreen();
       var gap = 12, cw = Math.min(150, (W - 48 - gap * (n - 1)) / n), ch = cw * 1.35;
       var rowW = n * cw + (n - 1) * gap, x0 = (W - rowW) / 2, y0 = Math.max(70, H * 0.5 - ch / 2 - 40);
@@ -4727,7 +4762,7 @@
       ctx.textAlign = 'right'; ctx.fillStyle = '#ffc2ec';
       ctx.fillText('Pearl Shards: ' + shards, x0 + rowW, y0 - 14);
       for (var i = 0; i < n; i++) {
-        var it = SHOP_ITEMS[i], cx = x0 + i * (cw + gap), sel = i === shopSel, have = ESSENCES[it.id] && owned[it.id] >= 6;
+        var it = SI[i], cx = x0 + i * (cw + gap), sel = i === shopSel, have = ESSENCES[it.id] && owned[it.id] >= 6;
         var lift = sel ? -8 : 0;
         ctx.fillStyle = sel ? 'rgba(40,52,92,0.98)' : 'rgba(18,24,48,0.95)';
         ctx.fillRect(cx, y0 + lift, cw, ch);
@@ -4753,7 +4788,7 @@
           ctx.fillText(pctOf(it.id, owned[it.id]) + '%', cx + cw / 2, y0 + lift + ch * 0.08);
         }
       }
-      var cur = SHOP_ITEMS[shopSel], dy = y0 + ch + 34;
+      var cur = SI[shopSel] || SI[0], dy = y0 + ch + 34;
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px sans-serif';
       ctx.fillText(cur.name, W / 2, dy);
@@ -5503,9 +5538,10 @@
       if (state === 'won') return;
       if (unlockAnim) { if (!e.repeat && unlockAnim.t > 3 && (c === 'Enter' || c === 'Space' || c === 'KeyI')) unlockAnim.t = UNLOCK_T; return; }
       if (shopOpen && !e.repeat) {
-        if (c === 'KeyA' || c === 'ArrowLeft') shopSel = (shopSel + SHOP_ITEMS.length - 1) % SHOP_ITEMS.length;
-        if (c === 'KeyD' || c === 'ArrowRight') shopSel = (shopSel + 1) % SHOP_ITEMS.length;
-        if (c === 'Enter' || c === 'KeyI' || c === 'Space') buyItem(SHOP_ITEMS[shopSel]);
+        var SI2 = shopItems();
+        if (c === 'KeyA' || c === 'ArrowLeft') shopSel = (shopSel + SI2.length - 1) % SI2.length;
+        if (c === 'KeyD' || c === 'ArrowRight') shopSel = (shopSel + 1) % SI2.length;
+        if (c === 'Enter' || c === 'KeyI' || c === 'Space') buyItem(SI2[shopSel]);
         if (c === 'Escape' || c === 'KeyP') { shopOpen = false; keys = {}; }
         if (c === 'KeyK' && adminMode) godMode = !godMode;
         return;
