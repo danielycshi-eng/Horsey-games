@@ -757,14 +757,233 @@
       /* level 61: the path splits at a mine. A 1-counter lifts you onto the
          top of it; jump past it and you're in the Fire Tunnel. Each way
          has its own exit door. */
-      { w: 3600, goal: [3470, 300], goal2: [3470, 620], npc: [1100, 620], dirtX: 1700,
+      { w: 3600, goal: [3470, 300], goal2: [3470, 620], goal2To: '62', npc: [1100, 620], dirtX: 1700,
         talk: ['The path splits here', 'You can go through the Fire Tunnel, where difficulty is extreme',
                'Or, you can go on top of it, where Fire Soldiers stand guard, but its not that bad',
                'But it is a way longer path', 'Of course, there are Fire Soldiers in the Tunnel, of course...'],
         cols: [[0, 1500, 620], [1700, 1900, 620]],
         counters: [[1500, 200, 620, 300, 1]],
         blocks: [[1700, 300, 1900, 170, false, true]],
-        mine: [1700, 470, 3600] }
+        mine: [1700, 470, 3600] },
+
+      /* level 61a: the top of the mine: pits, jumps and red guys */
+      { label: '61a', w: 5556, goal: [5426, 620], dirtX: 0,
+        cols: [[0, 420, 620], [676, 240, 620], [1152, 240, 570], [1616, 120, 520], [1955, 180, 400], [2370, 240, 400], [2827, 240, 450], [3274, 240, 400], [3810, 180, 400], [4222, 120, 400], [4636, 240, 400], [5096, 460, 620]],
+        spikes: [[779, 620], [3377, 400]],
+        bladesAt: [[1272, 570], [2947, 450], [2490, 400]] },
+
+      /* level 61b: more of the top of the mine */
+      { label: '61b', w: 5852, goal: [5722, 620], dirtX: 0,
+        cols: [[0, 420, 620], [689, 180, 570], [1149, 120, 520], [1548, 180, 520], [1990, 180, 520], [2398, 180, 620], [2789, 120, 530], [3188, 120, 400], [3603, 300, 450], [4166, 180, 400], [4549, 180, 400], [4932, 240, 400], [5392, 460, 620]],
+        spikes: [[5035, 400]],
+        bladesAt: [[1638, 520], [2080, 520], [3753, 450], [4256, 400]] },
+
+      /* level 61c: more of the top of the mine */
+      { label: '61c', w: 6583, goal: [6453, 620], dirtX: 0,
+        cols: [[0, 420, 620], [648, 180, 530], [1040, 240, 480], [1568, 120, 400], [1896, 300, 400], [2405, 300, 500], [2965, 120, 600], [3294, 180, 510], [3730, 240, 510], [4257, 300, 560], [4837, 120, 560], [5202, 180, 420], [5663, 240, 470], [6123, 460, 620]],
+        spikes: [[4390, 560]],
+        bladesAt: [[2555, 500], [738, 530], [3384, 510], [3850, 510], [5783, 470]] },
+
+      /* level 61d: a Fire Soldier, behind a pond of water */
+      { label: '61d', w: 3000, goal: [2870, 620], dirtX: 0,
+        cols: [[0, 1300, 620], [1300, 260, 676], [1560, 1440, 620]],
+        ponds: [[1300, 260, 620, 56]],
+        fires: [[1900, 620]] },
+
+      /* level 61e: Fire Soldiers */
+      { label: '61e', w: 5865, goal: [5735, 620], dirtX: 0,
+        cols: [[0, 420, 620], [642, 240, 480], [882, 200, 536], [1082, 340, 480], [1646, 300, 430], [2195, 300, 480], [2730, 180, 480], [3188, 300, 430], [3733, 120, 400], [4146, 240, 450], [4386, 200, 506], [4586, 220, 450], [5065, 120, 400], [5405, 460, 620]],
+        ponds: [[882, 200, 480, 56], [4386, 200, 450, 56]],
+        spikes: [[745, 480], [1779, 430], [2328, 480], [3321, 430], [4249, 450]],
+        fires: [[1372, 480], [4756, 450]] },
+
+      /* level 61f: Fire Soldiers */
+      { label: '61f', w: 6622, goal: [6492, 620], dirtX: 0,
+        cols: [[0, 420, 620], [694, 300, 480], [994, 240, 536], [1234, 340, 480], [1850, 300, 530], [2354, 300, 530], [2946, 300, 530], [3518, 180, 580], [3953, 180, 580], [4133, 240, 636], [4373, 280, 580], [4859, 120, 490], [5261, 180, 490], [5642, 300, 400], [6162, 460, 620]],
+        ponds: [[994, 240, 480, 56], [4133, 240, 580, 56]],
+        spikes: [[1983, 530], [2487, 530], [3079, 530]],
+        bladesAt: [[5792, 400]],
+        fires: [[4603, 580], [1524, 480]] },
+
+      /* level 61g: Fire Soldiers */
+      { label: '61g', w: 6850, goal: [6720, 620], dirtX: 0,
+        cols: [[0, 420, 620], [684, 300, 620], [1283, 120, 640], [1645, 240, 640], [2153, 240, 640], [2610, 300, 640], [2910, 200, 696], [3110, 340, 640], [3731, 120, 640], [3851, 280, 696], [4131, 220, 640], [4575, 300, 640], [5083, 180, 640], [5470, 240, 640], [5710, 240, 696], [5950, 220, 640], [6390, 460, 620]],
+        ponds: [[2910, 200, 640, 56], [3851, 280, 640, 56], [5710, 240, 640, 56]],
+        spikes: [[817, 620], [5573, 640]],
+        fires: [[3400, 640], [6120, 640], [4301, 640]] },
+
+      /* level 61h: Fire Soldiers */
+      { label: '61h', w: 7372, goal: [7242, 620], dirtX: 0,
+        cols: [[0, 420, 620], [663, 180, 620], [1054, 180, 570], [1479, 300, 430], [2060, 240, 400], [2558, 300, 400], [3069, 300, 400], [3662, 300, 400], [3962, 200, 456], [4162, 220, 400], [4599, 180, 400], [4779, 240, 456], [5019, 340, 400], [5563, 180, 400], [6032, 120, 400], [6152, 200, 456], [6352, 340, 400], [6912, 460, 620]],
+        ponds: [[3962, 200, 400, 56], [4779, 240, 400, 56], [6152, 200, 400, 56]],
+        bladesAt: [[4689, 400]],
+        fires: [[4332, 400], [6642, 400], [5309, 400]] },
+
+      /* level 61i: a bit of everything */
+      { label: '61i', w: 6073, goal: [5943, 620], dirtX: 0,
+        cols: [[0, 420, 620], [641, 300, 530], [1230, 240, 440], [1670, 120, 440], [2065, 180, 400], [2487, 240, 450], [2949, 240, 450], [3430, 240, 500], [3960, 180, 500], [4351, 120, 500], [4678, 300, 450], [5273, 120, 500], [5613, 460, 620]],
+        spikes: [[2590, 450]],
+        archers: [[3550, 500], [791, 530], [1730, 440]],
+        ninjas: [[4938, 450]] },
+
+      /* level 61j: a bit of everything */
+      { label: '61j', w: 6300, goal: [6170, 620], dirtX: 0,
+        cols: [[0, 420, 620], [715, 300, 570], [1228, 180, 430], [1676, 300, 400], [2244, 120, 400], [2600, 120, 400], [2939, 300, 400], [3444, 300, 400], [3990, 240, 400], [4469, 240, 400], [4929, 120, 400], [5320, 300, 450], [5840, 460, 620]],
+        spikes: [[848, 570], [1809, 400], [3577, 400]],
+        plats: [[5190, 120, 280]],
+        bladesAt: [[3089, 400], [4110, 400]],
+        lasers: [[5470, 450]],
+        ninjas: [[2324, 400]] },
+
+      /* level 61k: a bit of everything */
+      { label: '61k', w: 6090, goal: [5960, 620], dirtX: 0,
+        cols: [[0, 420, 620], [717, 120, 640], [1054, 240, 500], [1519, 240, 550], [2018, 300, 550], [2527, 180, 500], [3001, 180, 500], [3442, 120, 410], [3817, 300, 460], [4371, 120, 400], [4763, 180, 400], [5170, 240, 400], [5630, 460, 620]],
+        spikes: [[1622, 550]],
+        plats: [[1888, 120, 380]],
+        bladesAt: [[5290, 400], [3091, 500]],
+        archers: [[1174, 500]],
+        lasers: [[2168, 550]] },
+
+      /* level 61l: a bit of everything */
+      { label: '61l', w: 7453, goal: [7323, 620], dirtX: 0,
+        cols: [[0, 420, 620], [660, 300, 530], [1243, 300, 440], [1749, 760, 620], [2710, 300, 620], [3239, 240, 640], [3730, 240, 550], [4269, 180, 500], [4721, 180, 450], [5123, 300, 400], [5634, 240, 400], [6148, 300, 400], [6653, 120, 400], [6993, 460, 620]],
+        spikes: [[793, 530], [1376, 440], [3342, 640], [3833, 550]],
+        plats: [[4591, 120, 280]],
+        bladesAt: [[6298, 400]],
+        archers: [[2860, 620]],
+        lasers: [[4811, 450]],
+        ninjas: [[5834, 400]],
+        bosses: [[2129, 620]] },
+
+      /* level 61m: a bit of everything */
+      { label: '61m', w: 6885, goal: [6755, 620], dirtX: 0,
+        cols: [[0, 420, 620], [711, 240, 640], [1200, 180, 640], [1621, 240, 640], [2083, 240, 550], [2526, 180, 410], [2921, 300, 460], [3221, 240, 516], [3461, 220, 460], [3907, 300, 410], [4452, 300, 410], [5038, 120, 410], [5158, 280, 466], [5438, 280, 410], [5965, 240, 400], [6425, 460, 620]],
+        ponds: [[3221, 240, 460, 56], [5158, 280, 410, 56]],
+        spikes: [[4040, 410], [6068, 400]],
+        plats: [[2396, 120, 240], [2791, 120, 290]],
+        fires: [[3631, 460], [5668, 410]],
+        lasers: [[2616, 410], [3071, 460]],
+        ninjas: [[1821, 640]] },
+
+      /* level 61n: a bit of everything */
+      { label: '61n', w: 6578, goal: [6448, 620], dirtX: 0,
+        cols: [[0, 420, 620], [719, 120, 570], [1076, 300, 520], [1637, 180, 470], [2084, 120, 520], [2456, 120, 570], [2787, 240, 570], [3268, 300, 480], [3837, 300, 480], [4370, 240, 480], [4810, 240, 480], [5261, 180, 480], [5718, 180, 480], [6118, 460, 620]],
+        spikes: [[3401, 480]],
+        plats: [[5131, 120, 310], [1507, 120, 300], [4240, 120, 310]],
+        bladesAt: [[1226, 520]],
+        lasers: [[5351, 480], [1727, 470], [4490, 480]],
+        ninjas: [[2987, 570]] },
+
+      /* level 61o: a bit of everything */
+      { label: '61o', w: 7096, goal: [6966, 620], dirtX: 0,
+        cols: [[0, 420, 620], [680, 300, 480], [1184, 240, 430], [1665, 180, 400], [2075, 120, 500], [2407, 300, 450], [2707, 200, 506], [2907, 280, 450], [3434, 180, 400], [3882, 300, 400], [4404, 120, 450], [4524, 200, 506], [4724, 340, 450], [5064, 240, 506], [5304, 340, 450], [5876, 120, 550], [5996, 200, 606], [6196, 220, 550], [6636, 460, 620]],
+        ponds: [[2707, 200, 450, 56], [4524, 200, 450, 56], [5064, 240, 450, 56], [5996, 200, 550, 56]],
+        spikes: [[813, 480]],
+        plats: [[5174, 120, 280]],
+        fires: [[5014, 450], [3137, 450], [6366, 550], [1374, 430]],
+        lasers: [[5474, 450]] },
+
+      /* level 61p: a bit of everything */
+      { label: '61p', w: 8405, goal: [8275, 620], dirtX: 0,
+        cols: [[0, 420, 620], [715, 300, 620], [1015, 280, 676], [1295, 220, 620], [1779, 240, 620], [2233, 300, 620], [2738, 120, 640], [3093, 300, 640], [3393, 200, 696], [3593, 340, 640], [4220, 300, 590], [4755, 300, 640], [5311, 300, 550], [5611, 240, 606], [5851, 340, 550], [6426, 300, 550], [6965, 760, 620], [7945, 460, 620]],
+        ponds: [[1015, 280, 620, 56], [3393, 200, 640, 56], [5611, 240, 550, 56]],
+        spikes: [[1882, 620], [2366, 620], [4353, 590]],
+        plats: [[5721, 120, 380]],
+        bladesAt: [[4905, 640]],
+        fires: [[1465, 620], [3883, 640], [5561, 550]],
+        lasers: [[6021, 550]],
+        bosses: [[7345, 620]] },
+
+      /* level 61q: a bit of everything */
+      { label: '61q', w: 7175, goal: [7045, 620], dirtX: 0,
+        cols: [[0, 420, 620], [714, 240, 640], [1191, 240, 550], [1431, 280, 606], [1711, 280, 550], [2239, 240, 460], [2710, 120, 460], [3055, 180, 460], [3493, 180, 410], [3955, 300, 410], [4472, 120, 460], [4838, 300, 410], [5384, 120, 410], [5802, 300, 400], [6315, 180, 450], [6715, 460, 620]],
+        ponds: [[1431, 280, 550, 56]],
+        spikes: [[1294, 550]],
+        plats: [[1581, 120, 380], [584, 120, 470], [3363, 120, 240]],
+        bladesAt: [[4988, 410]],
+        fires: [[2429, 460]],
+        archers: [[2770, 460]],
+        lasers: [[1851, 550], [834, 640], [3583, 410]] },
+
+      /* level 61r: a bit of everything */
+      { label: '61r', w: 7499, goal: [7369, 620], dirtX: 0,
+        cols: [[0, 420, 620], [708, 120, 570], [1059, 180, 430], [1454, 300, 430], [1961, 300, 400], [2556, 180, 400], [2982, 240, 400], [3501, 240, 400], [3952, 300, 400], [4509, 120, 500], [4629, 240, 556], [4869, 340, 500], [5437, 120, 550], [5803, 180, 460], [6252, 120, 400], [6579, 240, 400], [7039, 460, 620]],
+        ponds: [[4629, 240, 500, 56]],
+        spikes: [[4085, 400], [6682, 400]],
+        plats: [[2852, 120, 230]],
+        bladesAt: [[2646, 400], [2111, 400]],
+        fires: [[5159, 500]],
+        archers: [[6312, 400], [768, 570]],
+        lasers: [[3102, 400]] },
+
+      /* level 61s: a bit of everything */
+      { label: '61s', w: 7855, goal: [7725, 620], dirtX: 0,
+        cols: [[0, 420, 620], [707, 300, 620], [1295, 300, 530], [1832, 120, 530], [2194, 300, 480], [2748, 120, 530], [3129, 180, 530], [3590, 300, 630], [3890, 280, 686], [4170, 220, 630], [4667, 120, 580], [5061, 300, 440], [5643, 240, 400], [6159, 240, 400], [6599, 240, 450], [7055, 120, 400], [7395, 460, 620]],
+        ponds: [[3890, 280, 630, 56]],
+        spikes: [[2327, 480]],
+        plats: [[3460, 120, 460]],
+        fires: [[4340, 630]],
+        archers: [[857, 620]],
+        lasers: [[3740, 630]],
+        ninjas: [[6799, 450], [3269, 530], [5321, 440]] },
+
+      /* level 61t: a bit of everything */
+      { label: '61t', w: 8235, goal: [8105, 620], dirtX: 0,
+        cols: [[0, 420, 620], [670, 300, 640], [1215, 300, 550], [1746, 240, 460], [2247, 240, 510], [2706, 120, 400], [3077, 300, 400], [3632, 180, 450], [4042, 180, 450], [4446, 180, 400], [4872, 760, 620], [5632, 240, 676], [5872, 280, 620], [6411, 180, 620], [6839, 180, 620], [7255, 300, 570], [7775, 460, 620]],
+        ponds: [[5632, 240, 620, 56]],
+        spikes: [[1348, 550]],
+        plats: [[3912, 120, 280]],
+        fires: [[6102, 620]],
+        archers: [[4536, 400]],
+        lasers: [[4132, 450]],
+        ninjas: [[2447, 510], [1946, 460], [2786, 400]],
+        bosses: [[5252, 620]] },
+
+      /* level 61u: a bit of everything */
+      { label: '61u', w: 8067, goal: [7937, 620], dirtX: 0,
+        cols: [[0, 420, 620], [699, 300, 620], [1209, 300, 640], [1734, 240, 500], [2230, 240, 550], [2741, 120, 460], [2861, 200, 516], [3061, 280, 460], [3600, 300, 400], [4107, 180, 400], [4548, 240, 400], [5017, 120, 450], [5437, 180, 400], [5844, 120, 500], [6221, 120, 550], [6593, 300, 460], [7147, 240, 410], [7607, 460, 620]],
+        ponds: [[2861, 200, 460, 56]],
+        spikes: [[832, 620], [1342, 640], [7250, 410]],
+        plats: [[3470, 120, 230]],
+        bladesAt: [[6743, 460]],
+        fires: [[3291, 460]],
+        archers: [[4668, 400]],
+        lasers: [[3750, 400]],
+        ninjas: [[4247, 400], [5097, 450], [6301, 550]] },
+
+      /* level 61v: a bit of everything */
+      { label: '61v', w: 7936, goal: [7806, 620], dirtX: 0,
+        cols: [[0, 420, 620], [669, 240, 640], [1155, 300, 640], [1739, 240, 500], [2256, 240, 500], [2782, 180, 400], [3167, 180, 400], [3629, 180, 400], [4018, 120, 400], [4407, 120, 400], [4814, 300, 400], [5389, 120, 400], [5776, 120, 450], [6153, 120, 550], [6517, 240, 460], [7016, 240, 560], [7476, 460, 620]],
+        plats: [[6387, 120, 290], [1609, 120, 330], [2126, 120, 330]],
+        bladesAt: [[1305, 640]],
+        lasers: [[6637, 460], [1859, 500], [2376, 500]],
+        ninjas: [[7216, 560], [5856, 450], [869, 640]] },
+
+      /* level 61w: a bit of everything */
+      { label: '61w', w: 7318, goal: [7188, 620], dirtX: 0,
+        cols: [[0, 420, 620], [718, 120, 480], [1079, 240, 400], [1572, 120, 500], [1963, 120, 600], [2311, 180, 510], [2777, 300, 510], [3304, 180, 510], [3688, 120, 560], [4011, 120, 510], [4382, 120, 560], [4726, 120, 610], [5115, 300, 470], [5632, 180, 570], [6077, 180, 480], [6458, 180, 530], [6858, 460, 620]],
+        spikes: [[5248, 470]],
+        plats: [[5947, 120, 310], [2181, 120, 340]],
+        bladesAt: [[2927, 510], [6548, 530], [1199, 400], [3394, 510]],
+        lasers: [[6167, 480], [2401, 510]],
+        ninjas: [[4806, 610]] },
+
+      /* level 61x: a bit of everything */
+      { label: '61x', w: 9085, goal: [8955, 620], dirtX: 0,
+        cols: [[0, 420, 620], [720, 120, 530], [1046, 180, 530], [1226, 240, 586], [1466, 340, 530], [2090, 300, 580], [2644, 180, 580], [3081, 760, 580], [4111, 120, 530], [4436, 240, 630], [4916, 180, 640], [5096, 240, 696], [5336, 280, 640], [5822, 300, 640], [6356, 120, 550], [6746, 240, 550], [7285, 240, 550], [7821, 180, 500], [8225, 180, 410], [8625, 460, 620]],
+        ponds: [[1226, 240, 530, 56], [5096, 240, 640, 56]],
+        spikes: [[4539, 630], [5955, 640]],
+        bladesAt: [[2734, 580], [5476, 640], [1136, 530]],
+        fires: [[1756, 530], [8355, 410]],
+        archers: [[2240, 580], [7911, 500]],
+        bosses: [[3461, 580]] },
+
+      /* level 61y: the big purple guy and 10 Fire Soldiers, with water pits all over */
+      { label: '61y', w: 6660, goal: [6530, 620], dirtX: 0, needs: 'clear', nextTo: '62',
+        cols: [[0, 600, 620], [600, 260, 676], [860, 260, 620], [1120, 260, 676], [1380, 380, 620], [1760, 220, 676], [1980, 320, 620], [2300, 260, 676], [2560, 320, 620], [2880, 260, 676], [3140, 260, 620], [3400, 180, 676], [3580, 260, 620], [3840, 260, 676], [4100, 260, 620], [4360, 220, 676], [4580, 320, 620], [4900, 180, 676], [5080, 380, 620], [5460, 180, 676], [5640, 320, 620], [5960, 700, 620]],
+        ponds: [[600, 260, 620, 56], [1120, 260, 620, 56], [1760, 220, 620, 56], [2300, 260, 620, 56], [2880, 260, 620, 56], [3400, 180, 620, 56], [3840, 260, 620, 56], [4360, 220, 620, 56], [4900, 180, 620, 56], [5460, 180, 620, 56]],
+        fires: [[1044, 620], [1578, 620], [2096, 620], [2742, 620], [3292, 620], [3683, 620], [4259, 620], [4792, 620], [5261, 620], [5743, 620]],
+        bosses: [[2400, 620]] }
     ];
 
     var level = 0, goal = null, goal2 = null, solids = [], spikes = [];
@@ -788,7 +1007,7 @@
       spikes = [];
       for (i = 0; i < L.cols.length; i++) {
         c = L.cols[i];
-        solids.push({ x: c[0], y: c[2], w: c[1], h: PIT + 455 - c[2], col: true });
+        solids.push({ x: c[0], y: c[2], w: c[1], h: PIT + 455 - c[2], col: true, rock: L.dirtX !== undefined && c[0] >= L.dirtX });
       }
       /* the pit floor: every stretch between pillars is tiled wall to wall
          with teeth (each stretch gets its own tooth width so they fit
@@ -1060,7 +1279,7 @@
       p.coyote = 0; p.jumpBuf = 0; p.dashBuf = 0; p.squat = 0;
       p.jumping = false; p.cut = false;
       p.airJumps = 1; p.flip = 0;
-      p.dead = false; p.deadT = 0;
+      p.dead = false; p.deadT = 0; p.burn = false; p.burnT = 0;
       p.dashT = 0; p.cool = 0; p.canDash = true; p.stam = maxStam(); hud.stamFrom = maxStam(); hud.stamT = 0;
       p.landT = 0; p.landAmt = 0; p.phase = 0; p.plant = 1;
       p.inv = 0; p.stun = 0; p.belt = false;   /* health carries over; respawn() handles it */
@@ -1818,23 +2037,39 @@
       try { localStorage.setItem(BIG_KEY, levelBig ? '1' : '0'); } catch (e) {}
       lines = []; ghosts = []; sparks = [];
       respawn();
-      levelTag.textContent = 'Level ' + (n + 1) + ' / ' + LEVELS.length;
+      levelTag.textContent = 'Level ' + levelName(n) + ' / ' + mainCount();
       xpTag.textContent = 'XP ' + xp;
       if (LEVELS[n].crates && !LEVELS[n].balls) { hint.innerHTML = 'press <b>R</b> to put the boxes back'; hint.classList.add('show'); hintT = 5; }
       if (LEVELS[n].ball || LEVELS[n].balls) { hint.innerHTML = 'press <b>R</b> to put the ball' + (LEVELS[n].balls ? 's' : '') + ' back'; hint.classList.add('show'); hintT = 5; }
-      banner.textContent = 'LEVEL ' + (n + 1);
+      banner.textContent = 'LEVEL ' + levelName(n).toUpperCase();
       if (LEVELS[n].raid) { banner.classList.remove('show'); bannerT = 0; }
       else { banner.classList.add('show'); bannerT = 1.8; }
     }
 
+    /* rooms on a side path are named like 61a, 61b...; the main levels just count up */
+    function levelName(n) {
+      if (LEVELS[n].label) return LEVELS[n].label;
+      var k = 0;
+      for (var i = 0; i <= n; i++) if (!LEVELS[i].label) k++;
+      return String(k);
+    }
+    function mainCount() { var k = 0; for (var i = 0; i < LEVELS.length; i++) if (!LEVELS[i].label) k++; return k; }
+    function labelIndex(lb) { for (var i = 0; i < LEVELS.length; i++) if (levelName(i) === lb) return i; return -1; }
+    /* where this level's door (or second door) goes */
+    function nextIndex(which) {
+      var L = LEVELS[level], to = which === 2 ? L.goal2To : L.nextTo;
+      if (to) { var k = labelIndex(to); return k >= 0 ? k : LEVELS.length; }
+      return level + 1;
+    }
     /* admin: L jumps straight to the next level (or the win screen) */
     function skipLevel() {
-      if (level + 1 < LEVELS.length) enterLevel(level + 1);
+      if (nextIndex(1) < LEVELS.length) enterLevel(nextIndex(1));
       else reachGoal();
     }
 
-    function reachGoal() {
-      if (level + 1 < LEVELS.length) { enterLevel(level + 1); return; }
+    function reachGoal(which) {
+      var nx = nextIndex(which);
+      if (nx < LEVELS.length) { enterLevel(nx); return; }
       state = 'won';
       saveLevel(0);
       try { localStorage.setItem('stickman_won', '1'); } catch (e) {}
@@ -1855,9 +2090,11 @@
       return true;
     }
 
+    var goalHit = 1;
     function touchingGoal() {
+      goalHit = 1;
       if (secretOpen && secretDoor && overlaps(p.x, p.y, secretDoor)) return true;
-      if (goal2 && doorOpen() && overlaps(p.x, p.y, goal2)) return true;
+      if (goal2 && doorOpen() && overlaps(p.x, p.y, goal2)) { goalHit = 2; return true; }
       return !!goal && doorOpen() && overlaps(p.x, p.y, goal);
     }
 
@@ -2053,6 +2290,13 @@
         nj.mode = 'fight'; nj.shootCool = 0.8 + i * 0.4; nj.star = null;
         enemies.push(nj);
       }
+      if (L.bladesAt) for (i = 0; i < L.bladesAt.length; i++)
+        enemies.push(makeEnemy(L.bladesAt[i][0], L.bladesAt[i][1], true, false, 'blade'));
+      if (L.fires) for (i = 0; i < L.fires.length; i++) {
+        var fs = makeEnemy(L.fires[i][0], L.fires[i][1], false, false, 'fire');
+        fs.mode = 'fight'; fs.shootCool = 1.0 + i * 0.35; fs.ball = null; fs.throwT = 0;
+        enemies.push(fs);
+      }
       if (L.lasers) for (i = 0; i < L.lasers.length; i++) {
         var lz = makeEnemy(L.lasers[i][0], L.lasers[i][1], true, false, 'laser');
         lz.mode = 'fight'; lz.shootCool = 1 + i * 0.7; lz.hopT = 2.5 + Math.random() * 2; lz.las = null;
@@ -2071,7 +2315,7 @@
         enemies.push(bo);
       }
       shocks = [];
-      arrows = []; stars = [];
+      arrows = []; stars = []; fireballs = [];
       lurkT = 0; lurkOut = false; hud.purple = 0; pipeT = 0; pipeOff = false;
       lever = L.lever ? { x: L.lever[0], y: L.lever[1], pulled: false, paid: false } : null;
       for (i = 0; i < enemies.length; i++) animateEnemy(enemies[i], 0);
@@ -2296,6 +2540,17 @@
           if (dist < 72 && Math.abs(above) < 50 && e.cool <= 0) startAttack(e, 'kick');
           else if (!e.star && dist < 950 && e.shootCool <= 0) throwStar(e);
         }
+      } else if (e.kind === 'fire') {
+        /* a Fire Soldier: stays put, holds a fireball over his hand and throws
+           it at you. Only one at a time: the next one comes once it's hit something. */
+        if (alive) { e.face = dx >= 0 ? 1 : -1; e.aim = Math.atan2(p.y - 55 - (e.y - 70), Math.abs(dx)); }
+        e.vx = approach(e.vx, 0, 1800 * dt);
+        e.cool -= dt; if (e.throwT > 0) e.throwT -= dt;
+        if (!e.ball) e.shootCool -= dt;
+        if (alive && e.onGround) {
+          if (dist < 72 && Math.abs(above) < 50 && e.cool <= 0) startAttack(e, 'kick');
+          else if (!e.ball && dist < 1000 && e.shootCool <= 0) throwFireball(e);
+        }
       } else if (e.kind === 'archer') {
         /* stays on his tower: shoots at you, kicks you if you get close */
         if (alive) { e.face = dx >= 0 ? 1 : -1; e.aim = Math.atan2(p.y - 55 - (e.y - 70), Math.abs(dx)); }
@@ -2457,6 +2712,7 @@
       if (e.stun > 0) return HURT;
       if (e.act === 'lunge') return LUNGE;
       if (e.kind === 'ninja' && !ATTACKS[e.act] && e.onGround && !e.star) return archerPose(e);
+      if (e.kind === 'fire' && !ATTACKS[e.act] && e.onGround) return firePose(e);
       if ((e.kind === 'archer' || e.kind === 'laser') && !ATTACKS[e.act] && e.onGround &&
           !(e.rail && !e.las && Math.abs(e.vx) > 40)) return archerPose(e);
       if (ATTACKS[e.act]) {
@@ -2648,6 +2904,128 @@
       var dx = tx - sx, dy = ty - sy, d = Math.sqrt(dx * dx + dy * dy) || 1;
       var sp = 1000, t = d / sp;
       arrows.push({ x: sx, y: sy, vx: dx / d * sp, vy: dy / d * sp - 0.5 * 500 * t, stuck: 0 });
+    }
+
+    /* the Fire Soldier holds his hand up in front with the fireball floating
+       over it; throwing, the arm snaps out at you */
+    function firePose(e) {
+      var th = Math.PI / 2 - e.aim, k = e.throwT > 0 ? e.throwT / 0.28 : 0;
+      var ru = 0.45 + (th - 0.45) * k, rf = 2.25 + (th - 2.25) * k;
+      return { lean: 0.04, tilt: -0.04, lt: 0.32, ls: -0.12, rt: -0.28, rs: -0.4,
+               lu: 0.12, lf: 0.4, ru: ru, rf: rf };
+    }
+    var fireballs = [], FIRE_DMG = 10, FIRE_SPEED = 470, BURN_DPS = 3, FIRE_COLOR = '#ffd447';
+    function heldBall(e) {
+      var J = e.J;
+      return J ? { x: J.rh.x + (e.faceDraw || e.face || 1) * 2, y: J.rh.y - 15 + Math.sin(T * 5 + e.x) * 2 } : { x: e.x, y: e.y - 90 };
+    }
+    function throwFireball(e) {
+      var h = heldBall(e), tx = p.x + p.vx * 0.15, ty = p.y - 55;
+      var dx = tx - h.x, dy = ty - h.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+      e.ball = { x: h.x, y: h.y, vx: dx / d * FIRE_SPEED, vy: dy / d * FIRE_SPEED, t: 0, owner: e };
+      fireballs.push(e.ball);
+      e.throwT = 0.28;
+    }
+    function inWater(x, y) {
+      var W2 = LEVELS[level].ponds || [];
+      for (var i = 0; i < W2.length; i++) if (x > W2[i][0] && x < W2[i][0] + W2[i][1] && y > W2[i][2] + 12) return true;
+      return false;
+    }
+    /* fire damage: the Fire Essence takes off its share */
+    function fireDmg(n) { return n * (1 - essPct('fire')); }
+    function setOnFire(ball) {
+      if (p.dead || godMode) return;
+      if (p.inv <= 0) {
+        var d = fireDmg(FIRE_DMG);
+        if (p.hp - d <= 0) p.byEnemy = true;
+        loseHp(d);
+        p.inv = 0.6; p.stun = 0.18;
+        var kb = 1 - essPct('stability');
+        p.vx = (ball.vx >= 0 ? 1 : -1) * 260 * kb; p.vy = -200 * kb; p.onGround = false;
+        cam.shake = Math.max(cam.shake, 6);
+      }
+      if (!p.burn) { p.burn = true; p.burnT = 0; hint.innerHTML = "You're on fire! Get in the <b>water</b> to cool down"; hint.classList.add('show'); hintT = 3.5; }
+      if (p.hp <= 0) die();
+    }
+    function updateFireballs(dt) {
+      for (var i = fireballs.length - 1; i >= 0; i--) {
+        var b = fireballs[i], e = b.owner, gone = false, j;
+        b.t += dt; b.x += b.vx * dt; b.y += b.vy * dt;
+        if (b.t > 4 || b.x < -50 || b.x > WORLD_W + 50 || b.y > PIT + 50) gone = true;
+        for (j = 0; j < solids.length && !gone; j++) {
+          var sd = solids[j];
+          if (b.x > sd.x && b.x < sd.x + sd.w && b.y > sd.y && b.y < sd.y + sd.h) gone = true;
+        }
+        if (!gone && inWater(b.x, b.y)) { gone = true; burst(b.x, b.y, 10, ['#9ad8ff', '#ffffff'], 200); }
+        if (!gone && !p.dead && b.x > p.x - PW / 2 - 10 && b.x < p.x + PW / 2 + 10 && b.y > p.y - PH - 8 && b.y < p.y + 6) {
+          gone = true; setOnFire(b);
+        }
+        if (gone) {
+          burst(b.x, b.y, 12, ['#ffd447', '#ff7a1a', '#ffffff'], 260);
+          fireballs.splice(i, 1);
+          if (e.ball === b) { e.ball = null; e.shootCool = 0.7 + Math.random() * 0.5; }
+        }
+      }
+      /* burning: 1 health every third of a second until you get in the water */
+      if (p.burn) {
+        if (p.dead) p.burn = false;
+        else if (inWater(p.x, p.y)) {
+          p.burn = false; burst(p.x, p.y - 50, 18, ['#ffffff', '#cfe8ff', '#9a9aa6'], 220);
+        } else if (!godMode) {
+          p.burnT += dt;
+          var tick = 1 / BURN_DPS;
+          while (p.burnT >= tick) {
+            p.burnT -= tick;
+            var bd = fireDmg(1);
+            if (p.hp - bd <= 0) p.byEnemy = true;
+            loseHp(bd);
+            if (p.hp <= 0) { die(); p.burn = false; break; }
+          }
+        }
+      }
+    }
+    function drawFireball(x, y, r, a) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      var g = ctx.createRadialGradient(x, y, 1, x, y, r * 2.4);
+      g.addColorStop(0, 'rgba(255,200,80,' + 0.5 * a + ')'); g.addColorStop(1, 'rgba(255,90,20,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      drawFlame(x, y + r * 0.6, r * 1.6, r * 2.6, '#ff6a1a', 0.9 * a, x * 0.01);
+      ctx.save();
+      var c = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, 1, x, y, r);
+      c.addColorStop(0, '#ffffff'); c.addColorStop(0.45, '#ffe27a'); c.addColorStop(1, '#ff7a1a');
+      ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    function drawFireballs() {
+      for (var i = 0; i < fireballs.length; i++) drawFireball(fireballs[i].x, fireballs[i].y, 9, 1);
+    }
+    /* water in the ponds: drawn over you, so you're standing in it */
+    function drawWater() {
+      var W2 = LEVELS[level].ponds;
+      if (!W2) return;
+      ctx.save();
+      ctx.shadowBlur = 0;
+      for (var i = 0; i < W2.length; i++) {
+        var x = W2[i][0], w = W2[i][1], top = W2[i][2] + 12, bot = W2[i][2] + W2[i][3];
+        if (x > cam.x + vw + 20 || x + w < cam.x - 20) continue;
+        var g = ctx.createLinearGradient(0, top, 0, bot);
+        g.addColorStop(0, 'rgba(70,160,255,0.55)'); g.addColorStop(1, 'rgba(20,60,160,0.7)');
+        ctx.fillStyle = g; ctx.fillRect(x, top, w, bot - top);
+        ctx.strokeStyle = 'rgba(190,230,255,0.85)'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (var xx = x; xx <= x + w; xx += 8) {
+          var yy = top + Math.sin(xx * 0.06 + T * 3) * 1.6;
+          if (xx === x) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    /* the Fire Soldier: the fireball floats over his hand while he has it */
+    function drawFireBits(e) {
+      if (!e.ball) { var hb = heldBall(e); drawFireball(hb.x, hb.y, 8, 0.95); }
     }
 
     function throwStar(e) {
@@ -2912,7 +3290,7 @@
     }
 
     /* what each kill is worth: [XP, Gold]. Red guys of every sort are 1 / 10. */
-    var REWARD = { archer: [3, 50], laser: [3, 40], boss: [10, 100], ninja: [30, 40] };
+    var REWARD = { archer: [3, 50], laser: [3, 40], boss: [10, 100], ninja: [30, 40], fire: [5, 50] };
     var money = 0, xp = 0, levelXp = 0, moneyPop = 0;
     try { money = parseInt(localStorage.getItem('stickman_money') || '0', 10) || 0; } catch (err) {}
     try { xp = parseInt(localStorage.getItem('stickman_xp') || '0', 10) || 0; } catch (err) {}
@@ -3131,7 +3509,7 @@
         saveMoneyXp();
       }
       e.dead = true;
-      breakApart(e.J, e.vx, e.vy, e.kind === 'boss' ? BOSS_COLOR : e.kind === 'ninja' ? NINJA_COLOR : RED, e.kind === 'boss' ? BOSS_S : 1);
+      breakApart(e.J, e.vx, e.vy, e.kind === 'boss' ? BOSS_COLOR : e.kind === 'ninja' ? NINJA_COLOR : e.kind === 'fire' ? FIRE_COLOR : RED, e.kind === 'boss' ? BOSS_S : 1);
       if (e.key) keyItem = { x: clamp(e.J.hip.x, e.home.x0 + 14, e.home.x1 - 14), y: e.J.hip.y, vx: -e.face * 80, vy: -420, home: e.home };
       cam.shake = 10;
       /* the tower crew: when the last one goes down, the key drops by the door */
@@ -3304,6 +3682,7 @@
       updatePearl(dt);
       updateArrows(dt);
       updateStars(dt);
+      updateFireballs(dt);
       updateSniper(dt);
 
       /* the cage under the tavern: the key opens it, then the sword is yours */
@@ -3598,7 +3977,7 @@
       }
       if (p.dead) { updateCamera(dt); return; }
       if ((touchingSpike() && !godMode) || p.y >= PIT) die();
-      else if (touchingGoal()) reachGoal();
+      else if (touchingGoal()) reachGoal(goalHit);
       updateCamera(dt);
     }
 
@@ -4296,6 +4675,8 @@
       drawEnemy();
       drawArrows();
       drawStars();
+      drawFireballs();
+      drawWater();
       drawSniper();
       drawKey();
       drawApple();
@@ -4313,6 +4694,7 @@
           ctx.beginPath(); ctx.arc(gx, gy, 48, 0, Math.PI * 2); ctx.fill(); ctx.restore();
         }
         if (eu >= 5) drawBodyFire(joints, ehex);
+        if (p.burn) drawBodyFire(joints, '#ff6a1a');
         drawFigure(joints, blink ? 0.35 : 1);
         if (p.hasSword) drawHeldSword();
       }
@@ -5472,8 +5854,9 @@
       var e = enemies[i];
       if (e.dead || !e.J) continue;
       if (e.kind === 'boss') { drawBoss(e); continue; }
-      drawFigure(e.J, 1, e.flash > 0 ? '#ffffff' : e.kind === 'ninja' ? NINJA_COLOR : RED);
+      drawFigure(e.J, 1, e.flash > 0 ? '#ffffff' : e.kind === 'ninja' ? NINJA_COLOR : e.kind === 'fire' ? FIRE_COLOR : RED);
       if (e.kind === 'ninja') drawNinjaBits(e);
+      if (e.kind === 'fire') drawFireBits(e);
       if (e.kind === 'blade') {
         var fx = e.J.rh.x - e.J.re.x, fy = e.J.rh.y - e.J.re.y, fl = Math.sqrt(fx * fx + fy * fy) || 1;
         drawSword(e.J.rh.x, e.J.rh.y, fx / fl, fy / fl, 0);
