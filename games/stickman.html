@@ -752,7 +752,19 @@
         shopHello: ['New Items have been added to the shop!!!'],
         shopBye: ['As you might have known, we are very close to the Boss Base', 'His name is Lavaish',
                   'As the name suggests, it is very hot around here', 'I would very much recommend you... cool down'],
-        cols: [[0, 2600, 620]] }
+        cols: [[0, 2600, 620]] },
+
+      /* level 61: the path splits at a mine. A 1-counter lifts you onto the
+         top of it (the way on, for now); jump past it and you're in the
+         mouth of the Fire Tunnel. */
+      { w: 3600, goal: [3470, 300], npc: [1100, 620], dirtX: 1700,
+        talk: ['The path splits here', 'You can go through the Fire Tunnel, where difficulty is extreme',
+               'Or, you can go on top of it, where Fire Soldiers stand guard, but its not that bad',
+               'But it is a way longer path', 'Of course, there are Fire Soldiers in the Tunnel, of course...'],
+        cols: [[0, 1500, 620], [1700, 1900, 620]],
+        counters: [[1500, 200, 620, 300, 1]],
+        blocks: [[1700, 300, 1900, 170, false, true]],
+        mine: [1700, 470, 2300] }
     ];
 
     var level = 0, goal = null, solids = [], spikes = [];
@@ -810,6 +822,8 @@
       /* plain blocks of earth: [x, y, w, h, isCeiling] */
       var BK = L.blocks || [];
       for (i = 0; i < BK.length; i++) solids.push({ x: BK[i][0], y: BK[i][1], w: BK[i][2], h: BK[i][3], ceil: !!BK[i][4], rock: !!BK[i][5] });
+      /* a mine: boarded up at the far end (it draws itself) */
+      if (L.mine) solids.push({ x: L.mine[2], y: L.mine[1], w: 50, h: 620 - L.mine[1], board: true });
       /* moving platforms: [x0, x1, y, w, period] slide back and forth between x0 and x1 */
       movers = [];
       var MV = L.movers || [];
@@ -3767,10 +3781,55 @@
       ctx.restore();
     }
 
+    /* a mine: the dark tunnel inside, wooden supports, rails, a lantern by the mouth */
+    function drawMine(M) {
+      var x0 = M[0], roof = M[1], x1 = M[2], fl = 620, i;
+      ctx.save();
+      ctx.shadowBlur = 0;
+      var g = ctx.createLinearGradient(x0, 0, x0 + 360, 0);
+      g.addColorStop(0, '#1a0f08'); g.addColorStop(1, '#070403');
+      ctx.fillStyle = g; ctx.fillRect(x0, roof, x1 - x0, fl - roof);
+      /* rails */
+      ctx.fillStyle = '#3a2716';
+      for (i = x0 + 10; i < x1; i += 34) ctx.fillRect(i, fl - 6, 20, 6);
+      ctx.strokeStyle = '#6f6a66'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(x0, fl - 7); ctx.lineTo(x1, fl - 7); ctx.stroke();
+      /* timber frames: the mouth, then one every so often */
+      for (i = x0; i < x1 - 20; i += 200) {
+        var mouth = i === x0, pw = mouth ? 16 : 11, a = mouth ? 1 : Math.max(0.25, 1 - (i - x0) / 500);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = '#6b4523'; ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 2;
+        var px = mouth ? i : i + 4;
+        ctx.fillRect(px, roof, pw, fl - roof); ctx.strokeRect(px, roof, pw, fl - roof);
+        ctx.fillRect(px + (mouth ? 140 : 120), roof, pw, fl - roof); ctx.strokeRect(px + (mouth ? 140 : 120), roof, pw, fl - roof);
+        ctx.fillRect(px - 4, roof, (mouth ? 140 : 120) + pw + 8, mouth ? 16 : 11); ctx.strokeRect(px - 4, roof, (mouth ? 140 : 120) + pw + 8, mouth ? 16 : 11);
+        ctx.strokeStyle = 'rgba(30,18,8,0.6)'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(px + pw * 0.5, roof + 20); ctx.lineTo(px + pw * 0.4, fl - 10); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      /* boards nailed across the far end */
+      ctx.fillStyle = '#7a5229'; ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 2;
+      for (i = 0; i < 4; i++) {
+        ctx.save(); ctx.translate(x1 + 25, roof + 30 + i * 34); ctx.rotate((i % 2 ? -1 : 1) * 0.12);
+        ctx.fillRect(-46, -8, 92, 16); ctx.strokeRect(-46, -8, 92, 16); ctx.restore();
+      }
+      /* lantern hanging at the mouth */
+      var lx = x0 + 78, ly = roof + 16 + 34, fl2 = 0.85 + 0.15 * Math.sin(T * 7) * Math.sin(T * 3.1);
+      ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(lx, roof + 16); ctx.lineTo(lx, ly - 10); ctx.stroke();
+      var lg = ctx.createRadialGradient(lx, ly, 2, lx, ly, 110);
+      lg.addColorStop(0, 'rgba(255,170,70,' + 0.32 * fl2 + ')'); lg.addColorStop(1, 'rgba(255,140,40,0)');
+      ctx.fillStyle = lg; ctx.beginPath(); ctx.arc(lx, ly, 110, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffcf7a'; ctx.fillRect(lx - 5, ly - 8, 10, 14);
+      ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 2; ctx.strokeRect(lx - 6, ly - 9, 12, 16);
+      ctx.restore();
+    }
+
     function drawLevel() {
       var i, s, cave = LEVELS[level].cave || LEVELS[level].dirt;
       ctx.save();
       drawGhostLevels();
+      if (LEVELS[level].mine) drawMine(LEVELS[level].mine);
       drawDrops();
       ctx.shadowColor = cave ? '#b9773a' : '#4e7fff'; ctx.shadowBlur = 10;
       ctx.fillStyle = cave ? '#24160c' : '#121a3a'; ctx.strokeStyle = cave ? '#b9773a' : '#4e7fff'; ctx.lineWidth = 2.5;
@@ -3778,7 +3837,7 @@
       for (i = 2; i < solids.length; i++) {
         s = solids[i];
         if (s.x > cam.x + vw + 20 || s.x + s.w < cam.x - 20) continue;
-        if (s.trap || s.crate || s.stair) continue;   /* the trapdoor lid and the glass boxes draw themselves */
+        if (s.trap || s.crate || s.stair || s.board) continue;   /* the trapdoor lid and the glass boxes draw themselves */
         if (DX !== undefined) {
           var ds = s.x >= DX;
           ctx.shadowColor = ds ? '#b9773a' : '#4e7fff';
