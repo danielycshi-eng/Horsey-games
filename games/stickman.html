@@ -4389,25 +4389,48 @@
         var g = ctx.createRadialGradient(cx, y, 2, cx, y, w * 1.1 + 30);
         g.addColorStop(0, 'rgba(255,90,30,' + 0.45 * pulse + ')'); g.addColorStop(1, 'rgba(255,60,20,0)');
         ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, y, w * 1.1 + 30, Math.PI, 0); ctx.fill();
-        /* the split: wide at the top, jagged, narrowing down */
+        /* the split: a real fissure running deep down into the rock - jagged
+           walls that zigzag and narrow, glowing hotter the deeper it goes */
+        var depth = 125, n = 12, k, L2 = [], R2 = [];
+        for (k = 0; k <= n; k++) {
+          var t = k / n, half = (w / 2) * (1 - 0.78 * t) * (0.85 + 0.3 * hash(i * 31 + k));
+          var zig = (hash(i * 17 + k) - 0.5) * 18 * (0.4 + t) + Math.sin(k * 1.3 + i) * 5;
+          L2.push([cx + zig - half, y + t * depth]);
+          R2.push([cx + zig + half + (hash(i * 5 + k) - 0.5) * 4, y + t * depth]);
+        }
         ctx.beginPath();
-        ctx.moveTo(x, y);
-        var n = 6, k;
-        for (k = 1; k <= n; k++) ctx.lineTo(cx - (w / 2) * (1 - k / n) + (hash(i * 13 + k) - 0.5) * 8, y + k * 9);
-        for (k = n - 1; k >= 0; k--) ctx.lineTo(cx + (w / 2) * (1 - k / n) + (hash(i * 7 + k) - 0.5) * 8, y + k * 9 + 4);
+        ctx.moveTo(L2[0][0], L2[0][1]);
+        for (k = 1; k <= n; k++) ctx.lineTo(L2[k][0], L2[k][1]);
+        ctx.lineTo(L2[n][0] + 1, y + depth + 8);
+        for (k = n; k >= 0; k--) ctx.lineTo(R2[k][0], R2[k][1]);
         ctx.closePath();
-        var cg = ctx.createLinearGradient(0, y, 0, y + n * 9);
-        cg.addColorStop(0, 'rgba(255,200,90,' + pulse + ')'); cg.addColorStop(0.4, 'rgba(255,90,25,' + pulse + ')'); cg.addColorStop(1, 'rgba(140,20,5,' + 0.8 * pulse + ')');
+        var cg = ctx.createLinearGradient(0, y, 0, y + depth);
+        cg.addColorStop(0, 'rgba(120,30,10,' + 0.9 + ')'); cg.addColorStop(0.35, 'rgba(230,70,20,' + pulse + ')');
+        cg.addColorStop(0.75, 'rgba(255,140,40,' + pulse + ')'); cg.addColorStop(1, 'rgba(255,220,120,' + pulse + ')');
         ctx.fillStyle = cg;
-        ctx.shadowColor = '#ff5a14'; ctx.shadowBlur = 14 * pulse;
+        ctx.shadowColor = '#ff5a14'; ctx.shadowBlur = 16 * pulse;
         ctx.fill();
-        /* hairline cracks running off it */
+        /* dark rock walls along the edges, so it reads as a gap in the stone */
         ctx.shadowBlur = 0;
-        ctx.strokeStyle = 'rgba(255,110,40,' + 0.6 * pulse + ')'; ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(10,8,8,0.85)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(L2[0][0], L2[0][1]); for (k = 1; k <= n; k++) ctx.lineTo(L2[k][0], L2[k][1]); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(R2[0][0], R2[0][1]); for (k = 1; k <= n; k++) ctx.lineTo(R2[k][0], R2[k][1]); ctx.stroke();
+        /* smaller cracks branching off it, down into the stone */
+        ctx.strokeStyle = 'rgba(255,110,40,' + 0.7 * pulse + ')'; ctx.lineWidth = 2;
+        ctx.shadowColor = '#ff5a14'; ctx.shadowBlur = 6 * pulse;
         ctx.beginPath();
-        ctx.moveTo(x + 2, y + 2); ctx.lineTo(x - 14 - hash(i) * 10, y + 10 + hash(i + 1) * 8); ctx.lineTo(x - 22 - hash(i + 2) * 14, y + 24);
-        ctx.moveTo(x + w - 2, y + 2); ctx.lineTo(x + w + 12 + hash(i + 3) * 10, y + 12); ctx.lineTo(x + w + 20, y + 26 + hash(i + 4) * 8);
+        for (var bI = 0; bI < 4; bI++) {
+          var kk = 2 + Math.floor(hash(i * 3 + bI) * (n - 4)), side = bI % 2 ? 1 : -1;
+          var sx = side < 0 ? L2[kk][0] : R2[kk][0], sy = L2[kk][1], len = 22 + hash(i + bI * 9) * 30;
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + side * len * 0.5, sy + len * 0.35 + (hash(bI + i) - 0.5) * 8);
+          ctx.lineTo(sx + side * len, sy + len * 0.8);
+        }
+        /* hairlines across the surface */
+        ctx.moveTo(x + 2, y + 1); ctx.lineTo(x - 14 - hash(i) * 10, y + 6 + hash(i + 1) * 5);
+        ctx.moveTo(x + w - 2, y + 1); ctx.lineTo(x + w + 12 + hash(i + 3) * 10, y + 7);
         ctx.stroke();
+        ctx.shadowBlur = 0;
       }
       ctx.restore();
     }
