@@ -1079,7 +1079,17 @@
         archers: [[30425, 460], [13670, 640], [19169, 580], [5301, 640]],
         lasers: [[20280, 540], [26359, 620], [12661, 600], [11152, 520]],
         ninjas: [[1381, 640], [6561, 600], [19828, 540], [3892, 640], [6143, 600]],
-        bosses: [[14836, 620], [25041, 620]] }
+        bosses: [[14836, 620], [25041, 620]] },
+      /* level 62: a big flat wasteland of dark stone. Lavaish's heat has split
+         it: the glowing cracks burn (5 fire damage and they set you alight).
+         A green guy on a blue step warns you. */
+      { w: 5200, goal: [5070, 620], npc: [900, 570], stone: true,
+        talk: ["I didn't think it was this bad", "Lavaish's energy is making all this ground hot",
+               'Water is very scarce around here...', "Don't step on the cracks, by the way, they burn", 'Good luck.'],
+        cols: [[0, 5200, 620]],
+        blocks: [[820, 570, 160, 50]], blueBlocks: true,
+        cracks: [[1260, 46], [1620, 60], [1930, 40], [2320, 70], [2640, 44], [2900, 56], [3300, 64], [3580, 40],
+                 [3860, 72], [4210, 50], [4480, 60], [4760, 44]] }
     ];
 
     var level = 0, goal = null, goal2 = null, solids = [], spikes = [];
@@ -1136,7 +1146,7 @@
       if (L.ceil && !L.blocks) solids.push({ x: 0, y: -1000, w: WORLD_W, h: 1000 + L.ceil, ceil: true });
       /* plain blocks of earth: [x, y, w, h, isCeiling] */
       var BK = L.blocks || [];
-      for (i = 0; i < BK.length; i++) solids.push({ x: BK[i][0], y: BK[i][1], w: BK[i][2], h: BK[i][3], ceil: !!BK[i][4], rock: !!BK[i][5] });
+      for (i = 0; i < BK.length; i++) solids.push({ x: BK[i][0], y: BK[i][1], w: BK[i][2], h: BK[i][3], ceil: !!BK[i][4], rock: !!BK[i][5], blue: !!L.blueBlocks });
       /* a mine: boarded up at the far end (it draws itself) */
       if (L.mine && L.mine[2] < L.w) solids.push({ x: L.mine[2], y: L.mine[1], w: 50, h: 620 - L.mine[1], board: true });
       goal2 = L.goal2 ? { x: L.goal2[0] - 22, y: L.goal2[1] - 84, w: 44, h: 84 } : null;
@@ -3059,6 +3069,15 @@
       burst(e.x, e.y - 70, 10, ['#7bffb2', '#ffd447'], 160);
     }
     function updateFireballs(dt) {
+      /* the hot cracks: stepping on one burns (5 fire damage) and sets you on fire */
+      var CR = LEVELS[level].cracks;
+      if (CR && !p.dead && p.onGround && Math.abs(p.y - 620) < 3) for (var ci = 0; ci < CR.length; ci++) {
+        if (p.x + PW / 2 > CR[ci][0] + 4 && p.x - PW / 2 < CR[ci][0] + CR[ci][1] - 4) {
+          if (!godMode && p.inv <= 0) { loseHp(fireDmg(5)); p.inv = 0.6; burst(p.x, p.y - 10, 12, ['#ffd447', '#ff5a14'], 220); if (p.hp <= 0) { die(); break; } }
+          igniteFrom(null);
+          break;
+        }
+      }
       /* touching a Fire Soldier sets you on fire */
       if (!p.dead && !p.burn) for (var fi = 0; fi < enemies.length; fi++) {
         var fe = enemies[fi];
@@ -4333,6 +4352,66 @@
     }
 
     /* a mine: the dark tunnel inside, wooden supports, rails, a lantern by the mouth */
+    /* dark stone: chips, flecks and seams in the rock */
+    function drawStoneGround() {
+      ctx.save();
+      ctx.shadowBlur = 0;
+      var x0 = Math.floor((cam.x - 40) / 46) * 46, x1 = cam.x + vw + 40, gx, gy;
+      for (var i = 2; i < solids.length; i++) {
+        var s = solids[i];
+        if (s.blue || !s.col || s.x > x1 || s.x + s.w < x0) continue;
+        for (gx = Math.max(x0, Math.floor(s.x / 46) * 46); gx < Math.min(x1, s.x + s.w); gx += 46) {
+          for (gy = s.y + 8; gy < Math.min(s.y + s.h, cam.y + VIEW_H + 20); gy += 34) {
+            var h = hash(gx * 0.71 + gy * 1.3);
+            if (h > 0.55) continue;
+            var px = gx + hash(gx + gy * 7) * 46, py = gy + hash(gx * 5 + gy) * 30;
+            if (px < s.x + 4 || px > s.x + s.w - 4) continue;
+            ctx.fillStyle = h < 0.2 ? 'rgba(130,132,145,0.22)' : 'rgba(0,0,0,0.35)';
+            ctx.beginPath();
+            ctx.moveTo(px, py); ctx.lineTo(px + 4 + h * 12, py + 2); ctx.lineTo(px + 2 + h * 6, py + 4 + h * 8); ctx.closePath();
+            ctx.fill();
+          }
+        }
+        /* a lighter worn edge along the top */
+        ctx.fillStyle = 'rgba(150,150,165,0.18)';
+        ctx.fillRect(Math.max(s.x, x0), s.y + 1, Math.min(s.x + s.w, x1) - Math.max(s.x, x0), 3);
+      }
+      ctx.restore();
+    }
+    /* the cracks: red-orange, glowing and pulsing, splitting down into the stone */
+    function drawCracks(C) {
+      ctx.save();
+      for (var i = 0; i < C.length; i++) {
+        var x = C[i][0], w = C[i][1], y = 620, cx = x + w / 2;
+        if (x > cam.x + vw + 60 || x + w < cam.x - 60) continue;
+        var pulse = 0.65 + 0.35 * Math.sin(T * 3 + i * 1.7);
+        /* heat glowing up out of it */
+        var g = ctx.createRadialGradient(cx, y, 2, cx, y, w * 1.1 + 30);
+        g.addColorStop(0, 'rgba(255,90,30,' + 0.45 * pulse + ')'); g.addColorStop(1, 'rgba(255,60,20,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, y, w * 1.1 + 30, Math.PI, 0); ctx.fill();
+        /* the split: wide at the top, jagged, narrowing down */
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        var n = 6, k;
+        for (k = 1; k <= n; k++) ctx.lineTo(cx - (w / 2) * (1 - k / n) + (hash(i * 13 + k) - 0.5) * 8, y + k * 9);
+        for (k = n - 1; k >= 0; k--) ctx.lineTo(cx + (w / 2) * (1 - k / n) + (hash(i * 7 + k) - 0.5) * 8, y + k * 9 + 4);
+        ctx.closePath();
+        var cg = ctx.createLinearGradient(0, y, 0, y + n * 9);
+        cg.addColorStop(0, 'rgba(255,200,90,' + pulse + ')'); cg.addColorStop(0.4, 'rgba(255,90,25,' + pulse + ')'); cg.addColorStop(1, 'rgba(140,20,5,' + 0.8 * pulse + ')');
+        ctx.fillStyle = cg;
+        ctx.shadowColor = '#ff5a14'; ctx.shadowBlur = 14 * pulse;
+        ctx.fill();
+        /* hairline cracks running off it */
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(255,110,40,' + 0.6 * pulse + ')'; ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y + 2); ctx.lineTo(x - 14 - hash(i) * 10, y + 10 + hash(i + 1) * 8); ctx.lineTo(x - 22 - hash(i + 2) * 14, y + 24);
+        ctx.moveTo(x + w - 2, y + 2); ctx.lineTo(x + w + 12 + hash(i + 3) * 10, y + 12); ctx.lineTo(x + w + 20, y + 26 + hash(i + 4) * 8);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
     function drawMine(M) {
       var x0 = M[0], roof = M[1], x1 = M[2], fl = 620, i;
       ctx.save();
@@ -4411,9 +4490,16 @@
           ctx.fillStyle = ds ? '#24160c' : '#121a3a'; ctx.strokeStyle = ds ? '#b9773a' : '#4e7fff';
           if (s.hatch) { ctx.fillStyle = '#2a2f3a'; ctx.strokeStyle = '#c9d3e6'; ctx.shadowColor = '#9aa7bd'; }
         }
+        if (LEVELS[level].stone) {
+          var bl = s.blue;
+          ctx.shadowColor = bl ? '#4e7fff' : 'rgba(0,0,0,0)';
+          ctx.fillStyle = bl ? '#121a3a' : '#1a1b20'; ctx.strokeStyle = bl ? '#4e7fff' : '#4a4b55';
+        }
         ctx.fillRect(s.x, s.y, s.w, s.h);
         ctx.strokeRect(s.x, s.y, s.w, s.h);
       }
+      if (LEVELS[level].stone) drawStoneGround();
+      if (LEVELS[level].cracks) drawCracks(LEVELS[level].cracks);
       if (cave) drawDirt();
       else if (DX !== undefined) drawDirt(true);
       /* a staircase is drawn as one shape */
